@@ -2,7 +2,8 @@
 
 import { Info } from "lucide-react";
 import Link from "next/link";
-import { useState, type ReactNode } from "react";
+import { usePathname, useSearchParams } from "next/navigation";
+import type { ReactNode } from "react";
 
 interface Tab {
   id: string;
@@ -24,9 +25,22 @@ interface Tab {
  * parameter, would re-run both queries on every click.
  */
 export function TableTabs({ tabs }: { tabs: Tab[] }) {
-  const [active, setActive] = useState(tabs[0]?.id);
+  // The open tab lives in the URL rather than in component state, so a link to
+  // the performance table is a link to the performance table. State would make
+  // it unshareable and invisible to anything that renders the page.
+  const pathname = usePathname();
+  const params = useSearchParams();
+  const active = params.get("view") ?? tabs[0]?.id;
   const current = tabs.find((t) => t.id === active) ?? tabs[0];
   if (!current) return null;
+
+  const hrefFor = (id: string) => {
+    const next = new URLSearchParams(params.toString());
+    if (id === tabs[0].id) next.delete("view");
+    else next.set("view", id);
+    const query = next.toString();
+    return query ? `${pathname}?${query}` : pathname;
+  };
 
   return (
     <section>
@@ -35,14 +49,14 @@ export function TableTabs({ tabs }: { tabs: Tab[] }) {
           {tabs.map((tab) => {
             const selected = tab.id === current.id;
             return (
-              <button
+              <Link
                 key={tab.id}
-                type="button"
+                href={hrefFor(tab.id)}
+                scroll={false}
                 role="tab"
                 id={`tab-${tab.id}`}
                 aria-selected={selected}
                 aria-controls={`panel-${tab.id}`}
-                onClick={() => setActive(tab.id)}
                 className={`display -mb-px flex items-baseline gap-2 border-b-2 px-1 pb-2.5 pr-5 text-2xl transition-colors ${
                   selected
                     ? "border-key text-foreground"
@@ -58,7 +72,7 @@ export function TableTabs({ tabs }: { tabs: Tab[] }) {
                     {tab.meta}
                   </span>
                 )}
-              </button>
+              </Link>
             );
           })}
         </div>

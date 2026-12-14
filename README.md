@@ -74,10 +74,11 @@ of the credible interval**.
 That one choice does the work a threshold usually does: ten dazzling games
 produce a wide interval and sort *below* sixty solid ones, automatically.
 
-## Why not just read 2700chess?
+## What makes this different
 
-Because it answers a different question, and because the interesting one needs
-a pipeline nobody has built in the open. This project is:
+A live rating is a career number: cumulative, slow-moving, and a perfectly good
+answer to a question this project is not asking. What is missing is the season
+— so this one is:
 
 - **Season-shaped.** A league table with a form guide, a title race and a
   champion, not a static ladder.
