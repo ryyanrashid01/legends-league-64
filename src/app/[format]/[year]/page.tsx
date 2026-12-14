@@ -30,8 +30,10 @@ export const instant = false;
 
 export default async function SeasonPage({
   params,
+  searchParams,
 }: {
   params: Promise<{ format: string; year: string }>;
+  searchParams: Promise<{ field?: string }>;
 }) {
   await connection();
   const { format, year: rawYear } = await params;
@@ -39,5 +41,12 @@ export default async function SeasonPage({
   const year = Number.parseInt(rawYear, 10);
   if (!Number.isFinite(year)) notFound();
 
-  return <SeasonView format={format} year={year} />;
+  const { field } = await searchParams;
+  return (
+    <SeasonView
+      format={format}
+      year={year}
+      field={field === "elite" ? "elite" : "all"}
+    />
+  );
 }

@@ -3,7 +3,9 @@ import { SiteFooter } from "@/components/site-footer";
 import { LeagueTable } from "@/components/league-table";
 import { PerformanceTable } from "@/components/performance-table";
 import { TableTabs } from "@/components/table-tabs";
+import { FieldToggle } from "@/components/field-toggle";
 import {
+  getEliteTable,
   getLeagueTable,
   getPerformanceTable,
   getSeasonParams,
@@ -19,18 +21,23 @@ import {
 export async function SeasonView({
   format,
   year,
+  field = "all",
 }: {
   format: Format;
   year: number;
+  /** Which opponents the league counts. See FieldToggle. */
+  field?: "all" | "elite";
 }) {
-  const [league, performance, seasons, params] = await Promise.all([
+  const [allOpponents, elite, performance, seasons, params] = await Promise.all([
     getLeagueTable(year, format),
+    getEliteTable(year, format),
     getPerformanceTable(year, format),
     getSeasons(),
     getSeasonParams(year, format),
   ]);
+  const league = field === "elite" ? elite : allOpponents;
   const minGames = params?.performanceMinGames ?? 15;
-  const titleMinGames = params?.titleMinGames ?? 15;
+  const titleMinGames = field === "elite" ? 8 : (params?.titleMinGames ?? 15);
   const inRace = league.filter(
     (r) => r.titleEligible && r.status === "active",
   ).length;
@@ -56,12 +63,26 @@ export async function SeasonView({
               explain: "/method#league",
               explainLabel: "How the Legends League is scored",
               table: (
-                <LeagueTable
-                  rows={league}
-                  titleMinGames={titleMinGames}
-                  format={format}
-                  year={year}
-                />
+                <>
+                  <div className="mb-4 flex flex-wrap items-center justify-between gap-3">
+                    <FieldToggle field={field} />
+                    {field === "elite" && (
+                      <p className="max-w-md text-[11px] leading-relaxed text-muted-foreground">
+                        Counting only games between two members, from the games
+                        we hold rather than the rating lists. Coverage is
+                        strongest here — two 2700s meeting is almost always
+                        relayed.
+                      </p>
+                    )}
+                  </div>
+                  <LeagueTable
+                    rows={league}
+                    titleMinGames={titleMinGames}
+                    format={format}
+                    year={year}
+                    showMomentum={field !== "elite"}
+                  />
+                </>
               ),
             },
             {

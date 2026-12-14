@@ -112,6 +112,89 @@ export async function getLeagueTable(
   `);
 }
 
+/**
+ * The same league, counting only games between two members.
+ *
+ * "Who is beating other 2700s" is a different question from "who gained the
+ * most", and the answer cannot come from the rating lists: FIDE publishes a
+ * change per period, not a breakdown by opponent. So this one is built from
+ * the ledger.
+ *
+ * That normally means partial coverage, but this is the case where coverage is
+ * strongest — two 2700s meeting is almost always a relayed event, while the
+ * games that go missing are opens and team leagues against lower-rated
+ * opposition, which this view excludes anyway.
+ */
+export async function getEliteTable(
+  year: number,
+  format: Format,
+): Promise<LeagueRow[]> {
+  return rows<LeagueRow>(sql`
+    with elite as (
+      select
+        l.player_id,
+        l.points,
+        l.score,
+        l.played_on,
+        l.id
+      from league_ledger l
+      join games g on g.id = l.game_id
+      join league_memberships opponent
+        on opponent.season_year = l.season_year
+       and opponent.format = l.format
+       and opponent.player_id = case
+             when g.white_player_id = l.player_id then g.black_player_id
+             else g.white_player_id
+           end
+      where l.season_year = ${year} and l.format = ${format}::format
+    ),
+    totals as (
+      select
+        player_id,
+        sum(points)::float8 as net,
+        count(*)::int as games,
+        count(*) filter (where score = 1.0)::int as wins,
+        count(*) filter (where score = 0.5)::int as draws,
+        count(*) filter (where score = 0.0)::int as losses
+      from elite group by player_id
+    )
+    select
+      t.player_id          as "playerId",
+      p.fide_id            as "fideId",
+      p.name, p.federation, p.title,
+      rank() over (order by t.net desc) as rank,
+      null::int            as "previousRank",
+      (2700 + t.net)::float8 as points,
+      (t.net / t.games)::float8 as "pointsPerGame",
+      t.games, t.wins, t.draws, t.losses,
+      0::float8            as "livePoints",
+      0                    as "liveGames",
+      0::float8            as "recentChange",
+      0                    as "recentGames",
+      m.joined_on::text    as "joinedOn",
+      m.entry_rating       as "entryRating",
+      m.peak_rating        as "peakRating",
+      m.status,
+      -- Far fewer games qualify here, so the title bar is proportionally lower.
+      (t.games >= 8)       as "titleEligible",
+      coalesce(form.results, '{}') as form
+    from totals t
+    join players p on p.id = t.player_id
+    join league_memberships m
+      on m.season_year = ${year} and m.format = ${format}::format
+     and m.player_id = t.player_id
+    left join lateral (
+      select array_agg(score order by played_on desc, id desc) as results
+      from (
+        select score, played_on, id from elite e
+        where e.player_id = t.player_id
+        order by played_on desc, id desc limit 5
+      ) recent
+    ) form on true
+    order by rank, p.name
+  `);
+}
+
 export interface PerformanceRow {
   playerId: number;
   fideId: string;

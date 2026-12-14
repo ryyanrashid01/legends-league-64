@@ -31,9 +31,16 @@ export function LeagueTable({
   titleMinGames,
   format,
   year,
+  showMomentum = true,
 }: {
   rows: LeagueRow[];
   titleMinGames: number;
+  /**
+   * Momentum comes from the rating lists, which have no notion of who the
+   * opponent was — so it is meaningless in the members-only view and the
+   * column is dropped rather than printed as a row of dashes.
+   */
+  showMomentum?: boolean;
   /** Carried into each player link so the profile opens on this season. */
   format: string;
   year: number;
@@ -103,11 +110,12 @@ export function LeagueTable({
               className: "hidden pl-4 sm:table-cell",
               hint: "Wins, draws and losses in this season's scoring games. Sorts by wins.",
             })}
-            {head("recent", "Last mo.", {
-              align: "right",
-              className: "pl-4",
-              hint: "Rating change over the most recent published FIDE period — recent momentum, separate from the season total. Complete for every player, because it comes from the rating lists rather than from the games we happen to hold.",
-            })}
+            {showMomentum &&
+              head("recent", "Last mo.", {
+                align: "right",
+                className: "pl-4",
+                hint: "Rating change over the most recent published FIDE period — recent momentum, separate from the season total. Complete for every player, because it comes from the rating lists rather than from the games we happen to hold.",
+              })}
             {head("perGame", "/Game", {
               align: "right",
               className: "hidden pl-4 md:table-cell",
@@ -185,6 +193,7 @@ export function LeagueTable({
                 <td className="num py-2.5 pl-4 text-right text-xs text-muted-foreground">
                   {row.games}
                 </td>
+                {showMomentum && (
                 <td
                   className="num py-2.5 pl-4 text-right text-xs"
                   style={{
@@ -203,6 +212,7 @@ export function LeagueTable({
                 >
                   {row.recentChange === 0 ? "—" : signed(row.recentChange)}
                 </td>
+                )}
                 <td className="num hidden py-2.5 pl-4 text-right text-xs text-muted-foreground sm:table-cell">
                   {row.wins}–{row.draws}–{row.losses}
                 </td>
