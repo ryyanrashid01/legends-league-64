@@ -164,7 +164,44 @@ export interface BroadcastTour {
 
 export interface BroadcastListEntry {
   tour: BroadcastTour;
-  rounds: BroadcastRound[];
+  /** Absent on the `top` archive, which lists tournaments without rounds. */
+  rounds?: BroadcastRound[];
+}
+
+/**
+ * `/api/broadcast/top` wraps its `past` list in a page object. This is the
+ * endpoint to use for a historical walk: `/api/broadcast?page=N` is ordered by
+ * creation, not by date, and returns the same recent window however deep you
+ * page — sixty pages of it reach no further back than two weeks.
+ */
+export interface BroadcastTopResponse {
+  active: BroadcastListEntry[];
+  upcoming: BroadcastListEntry[];
+  past: {
+    currentPage: number;
+    maxPerPage: number;
+    currentPageResults: BroadcastListEntry[];
+    previousPage: number | null;
+    nextPage: number | null;
+  };
+}
+
+/**
+ * `/api/broadcast/search?q=` — the only endpoint that reaches historical
+ * broadcasts.
+ *
+ * Neither list endpoint can: `/api/broadcast?page=N` ignores its page
+ * parameter outright (pages 1, 40, 100 and 200 return identical bytes), and
+ * `/api/broadcast/top` caps at five pages of recent, mostly amateur events.
+ * Search takes a name and returns tournaments across every year, each with the
+ * id needed to fetch its rounds.
+ */
+export interface BroadcastSearchPage {
+  currentPage: number;
+  maxPerPage: number;
+  currentPageResults: { tour: BroadcastTour }[];
+  previousPage: number | null;
+  nextPage: number | null;
 }
 
 /** Map Lichess's fideTC onto our format enum. */

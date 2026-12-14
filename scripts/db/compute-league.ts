@@ -87,6 +87,7 @@ async function computeSeason(
         and played_on between ${startsOn}::date and ${endsOn}::date
         and white_player_id is not null and white_elo is not null
         and variant is null
+        and format_source is not null
       union all
       select black_player_id, black_elo, played_on, id
       from games
@@ -94,6 +95,7 @@ async function computeSeason(
         and played_on between ${startsOn}::date and ${endsOn}::date
         and black_player_id is not null and black_elo is not null
         and variant is null
+        and format_source is not null
     ),
     ranked as (
       select *,
@@ -167,6 +169,9 @@ async function computeSeason(
        and g.played_on <= ${endsOn}::date
        -- Chess960 and Fischer Random are not in FIDE's three pools.
        and g.variant is null
+       -- And a game whose format was never structurally determined does not
+       -- score at all. Better a visible gap than a wrong number.
+       and g.format_source is not null
       left join lateral (
         select rating from player_ratings pr
         where pr.player_id = m.player_id

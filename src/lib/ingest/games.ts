@@ -4,6 +4,7 @@ import {
   classifyFormat,
   extractFideId,
   detectVariant,
+  isArmageddon,
   isPlausibleGameDate,
   normaliseName,
   normaliseResult,
@@ -22,6 +23,10 @@ export interface RawGame {
   board?: string | number | null;
   timeControl?: string | null;
   variant?: string | null;
+  /** A structural classification from the source, e.g. Lichess's fideTC. */
+  formatHint?: Format | null;
+  /** Names the field the hint came from, for the audit trail. */
+  formatHintSource?: string | null;
   white: string;
   black: string;
   whiteFideId?: string | null;
@@ -44,8 +49,9 @@ export interface PreparedGame {
   site: string | null;
   playedOn: string | null;
   round: string | null;
-  /** Null when the time control could not be read. Resolved later, not dropped. */
+  /** Null when no structural field determined it. Such games never score. */
   format: Format | null;
+  formatSource: string | null;
   timeControl: string | null;
   variant: string | null;
   whiteName: string;
@@ -83,9 +89,18 @@ export function prepareGame(raw: RawGame): PrepareOutcome {
     return { ok: false, reason: "non_standard_variant" };
   }
 
-  // A time control we cannot read is not a reason to lose the game. It is
-  // stored with a null format and picked up by the classification backstop.
-  const format = classifyFormat(raw.timeControl);
+  // Format is determined structurally or not at all. The game's own
+  // TimeControl first; failing that, whatever structural hint the caller has
+  // (the broadcast API's per-tournament fideTC). An event name is never
+  // consulted: it cannot distinguish a classical game from the Armageddon
+  // played straight after it in the same event.
+  const fromTimeControl = classifyFormat(raw.timeControl);
+  const format = fromTimeControl ?? raw.formatHint ?? null;
+  const formatSource = fromTimeControl
+    ? "time_control"
+    : raw.formatHint
+      ? raw.formatHintSource ?? "fide_tc"
+      : null;
 
   const result = normaliseResult(raw.result);
   if (!result) return { ok: false, reason: "no_result" };
@@ -115,8 +130,14 @@ export function prepareGame(raw: RawGame): PrepareOutcome {
         : null,
       round: raw.round ?? null,
       format,
+      formatSource,
       timeControl: raw.timeControl ?? null,
-      variant: detectVariant(raw.event),
+      // Armageddon first: it is decided by the game's own clocks, which is
+      // the only signal that survives an organiser copying the wrong time
+      // control onto the round.
+      variant: isArmageddon(raw.pgn)
+        ? "armageddon"
+        : detectVariant(raw.event),
       whiteName: raw.white.trim(),
       blackName: raw.black.trim(),
       whiteFideId: extractFideId(raw.whiteFideId),

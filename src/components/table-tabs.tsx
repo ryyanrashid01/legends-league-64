@@ -9,6 +9,8 @@ interface Tab {
   label: string;
   /** Short figure shown beside the label, e.g. "26" members. */
   meta?: string;
+  /** What that figure means, on hover. */
+  metaHint?: string;
   explain: string;
   explainLabel: string;
   table: ReactNode;
@@ -49,7 +51,10 @@ export function TableTabs({ tabs }: { tabs: Tab[] }) {
               >
                 {tab.label}
                 {tab.meta && (
-                  <span className="num text-xs font-normal text-muted-foreground">
+                  <span
+                    className="num text-xs font-normal text-muted-foreground"
+                    title={tab.metaHint}
+                  >
                     {tab.meta}
                   </span>
                 )}

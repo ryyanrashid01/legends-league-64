@@ -89,7 +89,7 @@
   --board-light: oklch(0.9 0.005 265);
   --board-dark: oklch(0.74 0.012 265);
 
-  --glow: oklch(0.72 0.19 152 / 10%);
+  --glow: oklch(0.72 0.19 152 / 4%);
 
   --radius: 0rem;
   --sidebar: oklch(0.985 0.002 265);
@@ -205,9 +205,14 @@
     display: block;
     background: var(--board-light);
   }
+  /*
+   * The diagonal pair carries the accent. Two greys on a dark page made the
+   * mark all but invisible, and the favicon is drawn from these same two
+   * colours, so they have to agree.
+   */
   .sq > i:nth-child(1),
   .sq > i:nth-child(4) {
-    background: var(--board-dark);
+    background: var(--key);
   }
 
   .display {

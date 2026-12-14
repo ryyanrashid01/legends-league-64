@@ -10,9 +10,15 @@
  *  - kFactor follows FIDE: 10 for established classical players above 2400, a
  *    flat 20 in rapid and blitz. Note that K only scales the points axis — it
  *    cannot reorder the table — so this is a readability choice.
- *  - performanceMinGames differs because players get through far more games in
- *    a season of blitz than of classical. It gates the *performance* table
- *    only. The league needs no such gate: it is a counting stat, so a short
+ *  - performanceMinGames gates the *performance* table only, and is set low on
+ *    purpose. The credible interval already does the statistical work — a
+ *    short sample gets a wide bar and sorts down the table on its own — so the
+ *    gate is only there to give readers a clean answer to "who is ranked".
+ *    Set too high it does harm rather than good: at 30 games, the 2025 rapid
+ *    table ranked 4 players of 23 and left Carlsen, at a 2865 performance,
+ *    unranked. These numbers sit near half the median games per member, which
+ *    keeps most of the field ranked while still excluding a two-game cameo.
+ *    The league itself needs no such gate: it is a counting stat, so a short
  *    sample yields a small total and cannot reach the top on a lucky run.
  *  - entryThreshold is 2700 everywhere for now, but the blitz pool sits higher
  *    than the classical one, so blitz will likely need raising once there is a
@@ -23,9 +29,9 @@ import { connect } from "@/db/connect";
 import { seasons } from "@/db/schema";
 
 const PARAMETERS = [
-  { format: "classical" as const, entryThreshold: 2700, kFactor: 10, performanceMinGames: 20 },
-  { format: "rapid" as const, entryThreshold: 2700, kFactor: 20, performanceMinGames: 30 },
-  { format: "blitz" as const, entryThreshold: 2700, kFactor: 20, performanceMinGames: 40 },
+  { format: "classical" as const, entryThreshold: 2700, kFactor: 10, performanceMinGames: 15 },
+  { format: "rapid" as const, entryThreshold: 2700, kFactor: 20, performanceMinGames: 12 },
+  { format: "blitz" as const, entryThreshold: 2700, kFactor: 20, performanceMinGames: 15 },
 ];
 
 async function main() {

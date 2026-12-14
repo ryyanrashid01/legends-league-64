@@ -2,10 +2,14 @@ import { describe, expect, it } from "vitest";
 import {
   buildGameKey,
   detectVariant,
+  eventPattern,
+  matchesWatchlist,
   classifyFormat,
   extractFideId,
   normaliseName,
+  isArmageddon,
   isPlausibleGameDate,
+  startingClocks,
   normaliseResult,
   timeControlSeconds,
 } from "./parse";
@@ -40,6 +44,29 @@ describe("timeControlSeconds", () => {
     expect(timeControlSeconds("15+10")).toBe(15 * 60 + 60 * 10);
   });
 
+  it("reads online speed controls as seconds, not hours", () => {
+    // From the Speed Chess Championship, relayed on Lichess. Read as minutes
+    // these become a sixty-hour and a three-hour game, and scored in the
+    // classical league until this case existed.
+    expect(timeControlSeconds("60+1")).toBe(60 + 60);
+    expect(timeControlSeconds("180+1")).toBe(180 + 60);
+    expect(timeControlSeconds("180+2")).toBe(180 + 120);
+    expect(timeControlSeconds("120+1")).toBe(120 + 60);
+  });
+
+  it("still reads a real over-the-board control as minutes", () => {
+    // The increment is what separates them: 30 seconds on a 60-minute game is
+    // a real control, 1 second on one is not.
+    expect(timeControlSeconds("60+30")).toBe(60 * 60 + 60 * 30);
+    expect(timeControlSeconds("90+30")).toBe(90 * 60 + 60 * 30);
+    expect(timeControlSeconds("45+10")).toBe(45 * 60 + 60 * 10);
+    // Short bases stay minutes whatever the increment: 3+2 is blitz, not
+    // three seconds.
+    expect(timeControlSeconds("3+2")).toBe(3 * 60 + 60 * 2);
+    expect(timeControlSeconds("5+0")).toBe(5 * 60);
+    expect(timeControlSeconds("25+0")).toBe(25 * 60);
+  });
+
   it("reads a large base as seconds, which is the true PGN form", () => {
     expect(timeControlSeconds("5400+30")).toBe(5400 + 1800);
     expect(timeControlSeconds("1800+3")).toBe(1800 + 180);
@@ -72,7 +99,8 @@ describe("timeControlSeconds", () => {
 
   it("handles a base with no increment", () => {
     expect(timeControlSeconds("600")).toBe(600);
-    expect(timeControlSeconds("90")).toBe(5400);
+    // A bare 90 has no increment to judge by and reads as minutes.
+    expect(timeControlSeconds("90")).toBe(60 * 60 + 30 * 60);
   });
 
   it("returns null for untimed or unreadable controls", () => {
@@ -85,6 +113,12 @@ describe("timeControlSeconds", () => {
 });
 
 describe("classifyFormat", () => {
+  it("sorts online speed controls into the fast pools", () => {
+    expect(classifyFormat("60+1")).toBe("blitz");
+    expect(classifyFormat("180+1")).toBe("blitz");
+    expect(classifyFormat("120+1")).toBe("blitz");
+  });
+
   it("sorts the real-world controls into FIDE's three pools", () => {
     expect(classifyFormat("90+30")).toBe("classical");
     expect(classifyFormat("60+30")).toBe("classical");
@@ -235,5 +269,96 @@ describe("detectVariant", () => {
   it("does not mistake a year in a player's name for the variant", () => {
     // "Round 4: Ral Lustig, Melvin - Eriksson, Hans 1960" is in the real data.
     expect(detectVariant("Round 4: Ral Lustig, Melvin - Eriksson, Hans 1960")).toBeNull();
+  });
+});
+
+describe("detectVariant", () => {
+  it("catches the Chess960 events that tag themselves as Standard", () => {
+    // These were scoring in the classical league until this existed.
+    expect(detectVariant("Freestyle Chess Grand Slam Tour Knock Out")).toBe("chess960");
+    expect(detectVariant("FIDE World Fischer Random Championship - Group A")).toBe("chess960");
+    expect(detectVariant("Biel Chess Festival GM1-960")).toBe("chess960");
+    expect(detectVariant("Accentus Chess 960")).toBe("chess960");
+  });
+
+  it("leaves standard events alone", () => {
+    expect(detectVariant("Tata Steel Masters 2024")).toBeNull();
+    expect(detectVariant("Norway Chess")).toBeNull();
+    expect(detectVariant(null)).toBeNull();
+  });
+
+  it("does not mistake a year in a player's name for the variant", () => {
+    // "Round 4: Ral Lustig, Melvin - Eriksson, Hans 1960" is in the real data.
+    expect(detectVariant("Round 4: Ral Lustig, Melvin - Eriksson, Hans 1960")).toBeNull();
+  });
+});
+
+describe("eventPattern", () => {
+  it("strips years and group suffixes so one event is one key", () => {
+    expect(eventPattern("Tata Steel Masters 2024")).toBe("tata steel masters");
+    expect(eventPattern("Sunway Sitges 2026 | Group A")).toBe("sunway sitges");
+    expect(eventPattern("Schachbundesliga 24/25")).toBe("schachbundesliga 24/25");
+  });
+
+  it("returns an empty key for nothing", () => {
+    expect(eventPattern(null)).toBe("");
+    expect(eventPattern("  ")).toBe("");
+  });
+});
+
+describe("matchesWatchlist", () => {
+  const patterns = ["norway chess", "tata steel masters", "fide grand swiss"];
+
+  it("matches an event the watchlist names", () => {
+    expect(matchesWatchlist("Norway Chess 2026", patterns)).toBe(true);
+    expect(matchesWatchlist("FIDE Grand Swiss 2025", patterns)).toBe(true);
+  });
+
+  it("matches loosely, because organisers rename events year to year", () => {
+    // "Tata Steel Chess Masters" vs the stored "tata steel masters".
+    expect(matchesWatchlist("Tata Steel Masters 2027 | Round 3", patterns)).toBe(true);
+  });
+
+  it("rejects the amateur and youth broadcasts that make up most of the feed", () => {
+    expect(
+      matchesWatchlist("18th Penang Heritage City International Open 2026", patterns),
+    ).toBe(false);
+    expect(matchesWatchlist("2026 US National Grade Championships", patterns)).toBe(false);
+    expect(matchesWatchlist(null, patterns)).toBe(false);
+  });
+
+  it("ignores patterns too short to mean anything", () => {
+    expect(matchesWatchlist("Norway Chess 2026", ["a", "xy"])).toBe(false);
+  });
+});
+
+describe("isArmageddon", () => {
+  // Real movetext from Norway Chess 2026: White 10:00, Black 7:00.
+  const armageddon =
+    "1. Nf3 { [%eval 0.1] [%clk 0:09:58] } 1... d5 { [%eval 0.18] [%clk 0:06:59] } 2. e3 { [%clk 0:09:57] }";
+  const classical =
+    "1. e4 { [%eval 0.18] [%clk 1:30:53] } 1... c5 { [%eval 0.32] [%clk 1:30:41] } 2. Nc3 { [%clk 1:30:55] }";
+
+  it("reads the two starting clocks", () => {
+    expect(startingClocks(armageddon)).toEqual({ white: 598, black: 419 });
+  });
+
+  it("calls a game with unequal clocks an Armageddon", () => {
+    expect(isArmageddon(armageddon)).toBe(true);
+  });
+
+  it("leaves a normal game alone", () => {
+    expect(isArmageddon(classical)).toBe(false);
+  });
+
+  it("tolerates the few seconds a first move takes", () => {
+    const normal = "1. e4 { [%clk 1:29:58] } 1... c5 { [%clk 1:29:41] }";
+    expect(isArmageddon(normal)).toBe(false);
+  });
+
+  it("says no when there are no clocks to read", () => {
+    expect(isArmageddon(null)).toBe(false);
+    expect(isArmageddon("1. e4 c5 2. Nf3")).toBe(false);
+    expect(startingClocks(null)).toEqual({ white: null, black: null });
   });
 });

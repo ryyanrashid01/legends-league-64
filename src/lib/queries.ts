@@ -141,6 +141,25 @@ export async function getPerformanceTable(
   `);
 }
 
+export interface SeasonParams {
+  entryThreshold: number;
+  kFactor: number;
+  performanceMinGames: number;
+}
+
+export async function getSeasonParams(
+  year: number,
+  format: Format,
+): Promise<SeasonParams | null> {
+  const [row] = await rows<SeasonParams>(sql`
+    select entry_threshold as "entryThreshold",
+           k_factor as "kFactor",
+           performance_min_games as "performanceMinGames"
+    from seasons where year = ${year} and format = ${format}::format
+  `);
+  return row ?? null;
+}
+
 export interface PlayerProfile {
   playerId: number;
   fideId: string;
@@ -167,6 +186,32 @@ export async function getPlayer(fideId: string): Promise<PlayerProfile | null> {
   `);
 
   return { ...player, ratings };
+}
+
+export interface PlayerSeason {
+  year: number;
+  format: Format;
+  rank: number;
+  points: number;
+  games: number;
+  status: "active" | "dormant";
+}
+
+/** Every season and format this player has a table row in, newest first. */
+export async function getPlayerSeasons(
+  playerId: number,
+): Promise<PlayerSeason[]> {
+  return rows<PlayerSeason>(sql`
+    select st.season_year as year, st.format, st.rank,
+           st.points::float8, st.games, m.status
+    from league_standings st
+    join league_memberships m
+      on m.season_year = st.season_year
+     and m.format = st.format
+     and m.player_id = st.player_id
+    where st.player_id = ${playerId}
+    order by st.season_year desc, st.format
+  `);
 }
 
 export interface LedgerEntry {

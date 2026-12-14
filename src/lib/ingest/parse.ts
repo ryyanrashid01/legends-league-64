@@ -33,8 +33,32 @@ export function extractFideId(value: string | null | undefined): string | null {
  * under three and a half minutes while plenty give them ninety.
  */
 
-/** Below this, a base figure is read as minutes; at or above it, as seconds. */
-const MINUTES_CUTOFF = 200;
+/** At or above this, a base figure is unambiguously seconds: 1800, 5400, 600. */
+const SECONDS_CUTOFF = 200;
+
+/**
+ * Below SECONDS_CUTOFF the base is normally minutes — but not always, and the
+ * tell is the increment.
+ *
+ * Lichess relays online speed events as well as over-the-board ones, and those
+ * write their controls in seconds: "60+1" is one-minute bullet, "180+1" is
+ * three-minute blitz. Read as minutes they become a sixty-hour and a
+ * three-hour game, which is how a Speed Chess Championship match ended up
+ * scoring in the 2023 classical league — forty-one games at 19 wins, 4 draws
+ * and 18 losses, a profile no elite classical season has ever had.
+ *
+ * What separates them is that a one- or two-second increment on a game of half
+ * an hour or more is not a control anyone plays. So when the minutes reading
+ * would give a long game with a negligible increment, the base is seconds.
+ *
+ * The residual ambiguity is "60+0" and "120+0", which could be a one- or
+ * two-minute bullet game or an old-style over-the-board control with no
+ * increment. Those are read as seconds, because modern over-the-board chess
+ * always carries an increment. A bare "90", with no increment written at all,
+ * has no such signal and stays ninety minutes.
+ */
+const LONG_GAME_MINUTES = 30;
+const NEGLIGIBLE_INCREMENT = 2;
 
 /** Thinking time in seconds, by FIDE's convention of base plus sixty increments. */
 export function timeControlSeconds(
@@ -79,8 +103,18 @@ export function timeControlSeconds(
   const pair = raw.match(/^\s*(\d{1,5})\s*(?:\+\s*(\d{1,3}))?\s*$/);
   if (pair) {
     const rawBase = Number.parseInt(pair[1], 10);
-    const base = rawBase < MINUTES_CUTOFF ? rawBase * 60 : rawBase;
-    const increment = pair[2] ? Number.parseInt(pair[2], 10) : 0;
+    const hasIncrement = pair[2] !== undefined;
+    const increment = hasIncrement ? Number.parseInt(pair[2], 10) : 0;
+
+    // The negligible-increment test needs an increment to look at. A bare
+    // number carries no such signal, so "90" is ninety minutes.
+    const baseIsSeconds =
+      rawBase >= SECONDS_CUTOFF ||
+      (hasIncrement &&
+        rawBase >= LONG_GAME_MINUTES &&
+        increment <= NEGLIGIBLE_INCREMENT);
+
+    const base = baseIsSeconds ? rawBase : rawBase * 60;
     return base + 60 * increment;
   }
 
@@ -155,6 +189,58 @@ export function buildGameKey(game: {
 }
 
 /**
+ * The two players' starting clocks, read from the movetext's `%clk`
+ * annotations. Clocks only count down, so the first reading for each colour is
+ * the best estimate of what they began with.
+ */
+export function startingClocks(movetext: string | null | undefined): {
+  white: number | null;
+  black: number | null;
+} {
+  if (!movetext) return { white: null, black: null };
+
+  const readings: number[] = [];
+  const pattern = /\[%clk\s+(\d+):(\d{2}):(\d{2})(?:\.\d+)?\]/g;
+  let match: RegExpExecArray | null;
+  while ((match = pattern.exec(movetext)) !== null) {
+    readings.push(
+      Number(match[1]) * 3600 + Number(match[2]) * 60 + Number(match[3]),
+    );
+    if (readings.length >= 2) break;
+  }
+
+  return { white: readings[0] ?? null, black: readings[1] ?? null };
+}
+
+/** Clocks within this many seconds of each other count as equal. */
+const CLOCK_TOLERANCE = 45;
+
+/**
+ * Whether a game is an Armageddon, decided by its own clocks.
+ *
+ * In standard chess both players begin with the same time; an Armageddon gives
+ * White more time and Black draw odds, so the starting clocks differ — 10:00
+ * against 7:00 at Norway Chess. That inequality is definitional, which makes
+ * it the one reliable test available.
+ *
+ * Nothing else works. The round is named "Round 2 | Armageddon", but relying on
+ * that is reading meaning out of a label. The game's own TimeControl tag is
+ * worse than useless: at Norway Chess 2026 the organiser copied the classical
+ * "40/7200:0+10" onto nine of the ten Armageddon rounds, so a game played in
+ * ten minutes claims a two-hour control. The clocks cannot lie in the same way,
+ * because they are a recording of what happened rather than a description of
+ * what was intended.
+ *
+ * Armageddons are not FIDE-rated in any pool, so a game identified here is
+ * excluded from every league — the same treatment Chess960 gets.
+ */
+export function isArmageddon(movetext: string | null | undefined): boolean {
+  const { white, black } = startingClocks(movetext);
+  if (white === null || black === null) return false;
+  return Math.abs(white - black) > CLOCK_TOLERANCE;
+}
+
+/**
  * Detect a non-standard variant from the event name.
  *
  * Broadcast PGN usually carries `Variant "Standard"` even for Chess960 events,
@@ -200,4 +286,37 @@ export function normaliseResult(
   if (trimmed === "1-0" || trimmed === "0-1") return trimmed;
   if (trimmed === "1/2-1/2" || trimmed === "½-½") return "1/2-1/2";
   return null;
+}
+
+/**
+ * Reduce an event name to the form the watchlist is keyed on: lowercase, with
+ * years and group suffixes stripped, so "Tata Steel Masters 2024" and "Tata
+ * Steel Chess Masters 2026" collapse toward one another.
+ */
+export function eventPattern(event: string | null | undefined): string {
+  if (!event) return "";
+  return event
+    .toLowerCase()
+    .replace(/\s*(19|20)\d{2}([/-]\d{2})?\s*/g, " ")
+    .replace(/\s*\|.*$/, "")
+    .replace(/\s+/g, " ")
+    .trim();
+}
+
+/**
+ * Whether a broadcast is one the watchlist cares about. Matched loosely in
+ * both directions, because organisers rename events slightly year to year
+ * ("Tata Steel Masters" / "Tata Steel Chess Masters").
+ */
+export function matchesWatchlist(
+  event: string | null | undefined,
+  patterns: readonly string[],
+): boolean {
+  const name = eventPattern(event);
+  if (name === "") return false;
+  return patterns.some(
+    (pattern) =>
+      pattern.length >= 4 &&
+      (name.includes(pattern) || pattern.includes(name)),
+  );
 }

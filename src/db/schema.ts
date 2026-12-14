@@ -127,6 +127,17 @@ export const games = pgTable(
     /** Exactly as the source gave it, however it was typed. */
     timeControl: text("time_control"),
     /**
+     * Which structural field decided `format`:
+     *   time_control — parsed from the game's own TimeControl tag
+     *   fide_tc      — Lichess's per-tournament classification
+     * Null means undetermined, and an undetermined game never scores. Guessing
+     * from the event name is deliberately not an option: names change year to
+     * year, and an event-level guess cannot tell a Norway Chess classical game
+     * from the Armageddon played straight after it, which is how Nakamura came
+     * to "beat" Carlsen in a game that was drawn.
+     */
+    formatSource: text("format_source"),
+    /**
      * Null for standard chess. Broadcast PGN usually tags Chess960 events as
      * "Standard", so this is detected from the event name as well. Stored
      * rather than discarded so a Fischer Random league can use it later.
@@ -388,3 +399,31 @@ export const broadcastRounds = pgTable("broadcast_rounds", {
   fetchedAt: timestamp("fetched_at", { withTimezone: true }),
   gameCount: integer("game_count").notNull().default(0),
 });
+
+/**
+ * The curated list of events worth fetching.
+ *
+ * Walking every broadcast Lichess carries means thousands of rounds of youth
+ * championships and amateur opens for the handful that contain a 2700 player —
+ * hours of polite crawling to find minutes of relevant chess. Instead the
+ * history already in `games` says which events elite players actually turn up
+ * to, and the live crawl fetches only those.
+ *
+ * `pattern` is the event name with years and group suffixes stripped, so
+ * "Tata Steel Masters 2024" and "Tata Steel Masters 2026" are one entry.
+ */
+export const watchedEvents = pgTable(
+  "watched_events",
+  {
+    pattern: text("pattern").primaryKey(),
+    /** Elite games seen under this pattern, for ranking and review. */
+    eliteGames: integer("elite_games").notNull().default(0),
+    /** Most recent date an elite game was played under it. */
+    lastSeen: date("last_seen"),
+    /** derived (from history) or manual (added by hand). */
+    source: text("source").notNull().default("derived"),
+    /** Set false to stop fetching an event without deleting the record. */
+    active: boolean("active").notNull().default(true),
+  },
+  (t) => [index("watched_events_games_idx").on(t.eliteGames)],
+);

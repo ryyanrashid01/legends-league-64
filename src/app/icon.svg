@@ -1,0 +1,12 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 32 32">
+  <!--
+    The same mark as the site header: two squares off a chessboard, the
+    diagonal pair in the accent. The colours are the dark theme's resolved
+    --key and --board-light, since an icon cannot read CSS variables.
+  -->
+  <rect width="32" height="32" fill="#0D0E11"/>
+  <rect x="3" y="3" width="13" height="13" fill="#35E68D"/>
+  <rect x="16" y="3" width="13" height="13" fill="#4A4E57"/>
+  <rect x="3" y="16" width="13" height="13" fill="#4A4E57"/>
+  <rect x="16" y="16" width="13" height="13" fill="#35E68D"/>
+</svg>

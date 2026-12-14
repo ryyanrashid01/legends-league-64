@@ -1,4 +1,5 @@
 import Link from "next/link";
+import { ColumnHead } from "./column-head";
 import { Flag } from "./flag";
 import type { PerformanceRow } from "@/lib/queries";
 
@@ -45,7 +46,13 @@ function Interval({
   );
 }
 
-export function PerformanceTable({ rows }: { rows: PerformanceRow[] }) {
+export function PerformanceTable({
+  rows,
+  minGames,
+}: {
+  rows: PerformanceRow[];
+  minGames: number;
+}) {
   if (rows.length === 0) {
     return (
       <p className="border border-border p-6 text-sm text-muted-foreground">
@@ -68,27 +75,42 @@ export function PerformanceTable({ rows }: { rows: PerformanceRow[] }) {
         </caption>
         <thead>
           <tr className="border-y border-border">
-            <th scope="col" className="label py-2.5 pr-2 text-left font-normal">
-              #
-            </th>
-            <th scope="col" className="label py-2.5 text-left font-normal">
-              Player
-            </th>
-            <th scope="col" className="label py-2.5 pl-4 text-right font-normal">
+            <ColumnHead className="pr-2">#</ColumnHead>
+            <ColumnHead>Player</ColumnHead>
+            <ColumnHead
+              align="right"
+              className="pl-4"
+              hint="The rating this player's results imply, fitted against every opponent individually and shrunk toward their own rating."
+            >
               Perf
-            </th>
-            <th scope="col" className="label hidden py-2.5 pl-4 text-right font-normal sm:table-cell">
+            </ColumnHead>
+            <ColumnHead
+              align="right"
+              className="hidden pl-4 sm:table-cell"
+              hint="The bottom of the 95% interval. The table ranks on this, so a short hot streak sorts below a long strong season."
+            >
               Lower
-            </th>
-            <th scope="col" className="label hidden w-48 py-2.5 pl-4 text-left font-normal md:table-cell">
+            </ColumnHead>
+            <ColumnHead
+              className="hidden w-48 pl-4 md:table-cell"
+              hint="How certain the estimate is: a wide bar means few games. The tick is the estimate itself."
+            >
               95% interval
-            </th>
-            <th scope="col" className="label py-2.5 pl-4 text-right font-normal">
+            </ColumnHead>
+            <ColumnHead
+              align="right"
+              className="pl-4"
+              hint={`Games played this season. Below ${minGames}, a player is still measured and shown but not given a rank.`}
+            >
               GP
-            </th>
-            <th scope="col" className="label hidden py-2.5 pl-4 text-right font-normal lg:table-cell">
+            </ColumnHead>
+            <ColumnHead
+              align="right"
+              className="hidden pl-4 lg:table-cell"
+              hint="Mean rating of the opponents faced."
+            >
               Opp avg
-            </th>
+            </ColumnHead>
           </tr>
         </thead>
         <tbody>
@@ -117,7 +139,7 @@ export function PerformanceTable({ rows }: { rows: PerformanceRow[] }) {
                   {!row.qualified && (
                     <span
                       className="label text-[9px]"
-                      title="Below the minimum games for a rank. Still measured, still shown."
+                      title={`Fewer than ${minGames} games this season, so not given a rank. Still measured and still shown — the interval already reflects the smaller sample.`}
                     >
                       unranked
                     </span>

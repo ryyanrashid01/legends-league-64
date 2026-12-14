@@ -22,6 +22,20 @@
       "when": 1797238669351,
       "tag": "0002_flippant_night_thrasher",
       "breakpoints": true
+    },
+    {
+      "idx": 3,
+      "version": "7",
+      "when": 1797240388931,
+      "tag": "0003_colorful_shooting_star",
+      "breakpoints": true
+    },
+    {
+      "idx": 4,
+      "version": "7",
+      "when": 1797240879316,
+      "tag": "0004_living_the_hand",
+      "breakpoints": true
     }
   ]
 }

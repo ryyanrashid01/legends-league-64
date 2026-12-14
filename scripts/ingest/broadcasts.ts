@@ -21,13 +21,22 @@
  */
 import { eq, sql } from "drizzle-orm";
 import { connect } from "@/db/connect";
-import { broadcastRounds, games as gamesTable, ingestRuns } from "@/db/schema";
+import {
+  broadcastRounds,
+  games as gamesTable,
+  ingestRuns,
+  watchedEvents,
+} from "@/db/schema";
 import {
   LichessClient,
   formatFromFideTc,
   type BroadcastListEntry,
+  type BroadcastRound,
+  type BroadcastSearchPage,
+  type BroadcastTopResponse,
 } from "@/lib/ingest/lichess";
 import { parsePgn, pgnDateToIso } from "@/lib/ingest/pgn";
+import { matchesWatchlist } from "@/lib/ingest/parse";
 import {
   prepareGame,
   recordUnmatched,
@@ -40,14 +49,42 @@ interface Args {
   pages: number;
   round?: string;
   dryRun: boolean;
+  /**
+   * Stop paging once a whole page of tournaments starts before this date.
+   * The list runs newest first, so this is how a crawl is bounded to one
+   * season instead of walking the entire archive.
+   */
+  since?: string;
+  /** Only take tournaments at or above this Lichess tier, when set. */
+  minTier?: number;
+  /**
+   * Fetch only events on the curated watchlist. Lichess carries thousands of
+   * youth and amateur broadcasts for every elite one, so without this a
+   * season's crawl spends hours on chess nobody here is tracking.
+   */
+  watchlist: boolean;
+  /**
+   * Look each watched event up by name through the search endpoint, rather
+   * than walking a list. This is the only way to reach a past season, and it
+   * is also far cheaper: one request per tracked event instead of thousands of
+   * pages of chess nobody here follows.
+   */
+  search: boolean;
+  /** Upper date bound, to pin a crawl to one season. */
+  until?: string;
 }
 
 function parseArgs(argv: readonly string[]): Args {
-  const args: Args = { pages: 10, dryRun: false };
+  const args: Args = { pages: 10, dryRun: false, watchlist: false, search: false };
   for (let i = 0; i < argv.length; i += 1) {
     if (argv[i] === "--dry-run") args.dryRun = true;
+    else if (argv[i] === "--watchlist") args.watchlist = true;
+    else if (argv[i] === "--search") args.search = true;
+    else if (argv[i] === "--until") args.until = argv[(i += 1)];
     else if (argv[i] === "--pages") args.pages = Number(argv[(i += 1)]);
     else if (argv[i] === "--round") args.round = argv[(i += 1)];
+    else if (argv[i] === "--since") args.since = argv[(i += 1)];
+    else if (argv[i] === "--min-tier") args.minTier = Number(argv[(i += 1)]);
   }
   return args;
 }
@@ -66,8 +103,21 @@ async function main() {
     .values({ job: "lichess_broadcasts", note: JSON.stringify(args) })
     .returning({ id: ingestRuns.id });
 
+  const patterns = args.watchlist || args.search
+    ? (
+        await db
+          .select({ pattern: watchedEvents.pattern })
+          .from(watchedEvents)
+          .where(eq(watchedEvents.active, true))
+      ).map((r) => r.pattern)
+    : [];
+  if (args.watchlist) {
+    console.log(`watchlist: ${patterns.length} events`);
+  }
+
   let seen = 0;
   let inserted = 0;
+  let skippedTours = 0;
   const skipped: Record<SkipReason, number> = {
     non_standard_variant: 0,
     no_result: 0,
@@ -102,6 +152,10 @@ async function main() {
         board: t.Board ?? null,
         timeControl: t.TimeControl ?? null,
         variant: t.Variant ?? null,
+        // Lichess's own per-tournament classification. Structural, and the
+        // only fallback allowed when a game carries no TimeControl.
+        formatHint: tourFormat,
+        formatHintSource: "fide_tc",
         white: t.White ?? "",
         black: t.Black ?? "",
         whiteFideId: t.WhiteFideId ?? null,
@@ -120,9 +174,6 @@ async function main() {
         skipped[outcome.reason] += 1;
         continue;
       }
-      // Fall back to the tournament's declared format when the per-game time
-      // control could not be read.
-      if (!outcome.game.format && tourFormat) outcome.game.format = tourFormat;
       prepared.push(outcome.game);
     }
 
@@ -176,6 +227,60 @@ async function main() {
 
   if (args.round) {
     await ingestRound({ roundId: args.round, tournamentId: "(direct)" });
+  } else if (args.search) {
+    const known = new Set(
+      (
+        await db
+          .select({ roundId: broadcastRounds.roundId })
+          .from(broadcastRounds)
+          .where(eq(broadcastRounds.finished, true))
+      ).map((r) => r.roundId),
+    );
+
+    const from = args.since ? Date.parse(args.since) : 0;
+    const to = args.until ? Date.parse(args.until) : Number.MAX_SAFE_INTEGER;
+    const minTier = args.minTier ?? 4;
+    const seenTours = new Set<string>();
+
+    for (const [i, pattern] of patterns.entries()) {
+      const page = await client.getJson<BroadcastSearchPage>(
+        `/api/broadcast/search?q=${encodeURIComponent(pattern)}`,
+      );
+
+      const hits = (page.currentPageResults ?? []).filter((entry) => {
+        const tour = entry.tour;
+        if (seenTours.has(tour.id)) return false;
+        if ((tour.tier ?? 0) < minTier) return false;
+        const when = tour.dates?.[0] ?? 0;
+        return when >= from && when <= to;
+      });
+
+      if (hits.length === 0) continue;
+      console.log(
+        `[${i + 1}/${patterns.length}] "${pattern}" — ${hits.length} tournaments in range`,
+      );
+
+      for (const entry of hits) {
+        seenTours.add(entry.tour.id);
+        const detail = await client.getJson<{ rounds?: BroadcastRound[] }>(
+          `/api/broadcast/${entry.tour.id}`,
+        );
+        const fideTc = entry.tour.info?.fideTC ?? null;
+
+        for (const round of detail.rounds ?? []) {
+          if (!round.finished || known.has(round.id)) continue;
+          known.add(round.id);
+          await ingestRound({
+            roundId: round.id,
+            tournamentId: entry.tour.id,
+            tournamentName: entry.tour.name,
+            roundName: round.name,
+            startsAt: round.startsAt ?? null,
+            fideTc,
+          });
+        }
+      }
+    }
   } else {
     // Which rounds have we already taken? A finished round never changes.
     const known = new Set(
@@ -188,26 +293,88 @@ async function main() {
     );
 
     for (let page = 1; page <= args.pages; page += 1) {
-      const entries = await client.getNdjson<BroadcastListEntry>(
-        `/api/broadcast?page=${page}`,
+      // The time-ordered archive. Page 1 is the most recent couple of months
+      // and each page steps further back, which is what a season crawl needs.
+      const top = await client.getJson<BroadcastTopResponse>(
+        `/api/broadcast/top?page=${page}`,
       );
+      const entries: BroadcastListEntry[] = [
+        ...(page === 1 ? (top.active ?? []) : []),
+        ...(top.past?.currentPageResults ?? []),
+      ];
       if (entries.length === 0) break;
 
-      const todo = entries.flatMap((entry) =>
-        entry.rounds
-          .filter((round) => round.finished && !known.has(round.id))
-          .map((round) => ({
+      // The archive runs newest first. Once a whole page predates the cutoff,
+      // everything after it does too.
+      if (args.since) {
+        const cutoff = Date.parse(args.since);
+        const newest = Math.max(
+          0,
+          ...entries.map((e) => e.tour.dates?.[0] ?? 0),
+        );
+        if (newest > 0 && newest < cutoff) {
+          console.log(`page ${page}: all older than ${args.since} — stopping`);
+          break;
+        }
+      }
+
+      // Filter on the tournament before fetching anything about it. The whole
+      // point of the watchlist is that a round is never fetched for an event
+      // nobody here is tracking.
+      const wanted = entries
+        .filter(
+          (entry) =>
+            args.minTier === undefined || (entry.tour.tier ?? 0) >= args.minTier,
+        )
+        .filter((entry) => {
+          if (!args.watchlist) return true;
+          const keep = matchesWatchlist(entry.tour.name, patterns);
+          if (!keep) skippedTours += 1;
+          return keep;
+        })
+        .filter((entry) =>
+          args.since
+            ? (entry.tour.dates?.[0] ?? Number.MAX_SAFE_INTEGER) >=
+              Date.parse(args.since)
+            : true,
+        );
+
+      const todo: {
+        roundId: string;
+        tournamentId: string;
+        tournamentName: string;
+        roundName: string;
+        startsAt: number | null;
+        fideTc: string | null;
+      }[] = [];
+
+      for (const entry of wanted) {
+        // The archive lists tournaments without their rounds, so ask for them.
+        const rounds =
+          entry.rounds ??
+          (
+            await client.getJson<{ rounds?: BroadcastRound[] }>(
+              `/api/broadcast/${entry.tour.id}`,
+            )
+          ).rounds ??
+          [];
+
+        for (const round of rounds) {
+          if (!round.finished || known.has(round.id)) continue;
+          todo.push({
             roundId: round.id,
             tournamentId: entry.tour.id,
             tournamentName: entry.tour.name,
             roundName: round.name,
             startsAt: round.startsAt ?? null,
             fideTc: entry.tour.info?.fideTC ?? null,
-          })),
-      );
+          });
+        }
+      }
 
       console.log(
-        `page ${page}: ${entries.length} tournaments, ${todo.length} new finished rounds`,
+        `page ${page}: ${entries.length} tournaments, ${wanted.length} watched, ${todo.length} new rounds` +
+          (args.watchlist ? ` (${skippedTours} off-watchlist so far)` : ""),
       );
       for (const round of todo) await ingestRound(round);
     }
@@ -230,6 +397,9 @@ async function main() {
   console.log(`games stored   ${inserted.toLocaleString()}`);
   console.log(`api requests   ${client.requests}`);
   console.log(`skipped        ${JSON.stringify(skipped)}`);
+  if (args.watchlist) {
+    console.log(`off-watchlist  ${skippedTours} tournaments`);
+  }
 
   await pool.end();
 }

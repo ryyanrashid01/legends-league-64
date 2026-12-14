@@ -22,7 +22,10 @@
     "compute:league": "bun run scripts/db/compute-league.ts",
     "verify": "bun run lint && bun run typecheck && bun run test",
     "resolve:players": "bun run scripts/db/resolve-players.ts",
-    "compute:performance": "bun run scripts/db/compute-performance.ts"
+    "compute:performance": "bun run scripts/db/compute-performance.ts",
+    "reclassify": "bun run scripts/db/reclassify.ts",
+    "watchlist:build": "bun run scripts/db/build-watchlist.ts",
+    "mark:armageddon": "bun run scripts/db/mark-armageddon.ts"
   },
   "dependencies": {
     "@base-ui/react": "^1.9.0",

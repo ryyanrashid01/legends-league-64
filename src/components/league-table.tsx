@@ -1,5 +1,6 @@
 import Link from "next/link";
 import { FormGuide } from "./form-guide";
+import { ColumnHead } from "./column-head";
 import { Flag } from "./flag";
 import { Movement } from "./movement";
 import type { LeagueRow } from "@/lib/queries";
@@ -27,33 +28,55 @@ export function LeagueTable({ rows }: { rows: LeagueRow[] }) {
         </caption>
         <thead>
           <tr className="border-y border-border">
-            <th scope="col" className="label py-2.5 pr-2 text-left font-normal">
-              #
-            </th>
-            <th scope="col" className="label py-2.5 text-left font-normal">
-              Player
-            </th>
-            <th scope="col" className="label py-2.5 text-right font-normal">
+            <ColumnHead className="pr-2">#</ColumnHead>
+            <ColumnHead>Player</ColumnHead>
+            <ColumnHead
+              align="right"
+              hint="2700 plus every point earned this season."
+            >
               Points
-            </th>
-            <th scope="col" className="label py-2.5 pl-4 text-right font-normal">
+            </ColumnHead>
+            <ColumnHead
+              align="right"
+              className="pl-4"
+              hint="Points gained or lost against expectation, this season."
+            >
               Net
-            </th>
-            <th scope="col" className="label py-2.5 pl-4 text-right font-normal">
+            </ColumnHead>
+            <ColumnHead
+              align="right"
+              className="pl-4"
+              hint="Games played: scoring games this season, from the day the player joined the league. Games before that do not count."
+            >
               GP
-            </th>
-            <th scope="col" className="label hidden py-2.5 pl-4 text-right font-normal sm:table-cell">
+            </ColumnHead>
+            <ColumnHead
+              align="right"
+              className="hidden pl-4 sm:table-cell"
+              hint="Wins, draws and losses in this season's scoring games."
+            >
               W–D–L
-            </th>
-            <th scope="col" className="label hidden py-2.5 pl-4 text-right font-normal md:table-cell">
+            </ColumnHead>
+            <ColumnHead
+              align="right"
+              className="hidden pl-4 md:table-cell"
+              hint="Net points divided by games played — the rate behind the total."
+            >
               /Game
-            </th>
-            <th scope="col" className="label hidden py-2.5 pl-4 text-left font-normal lg:table-cell">
+            </ColumnHead>
+            <ColumnHead
+              className="hidden pl-4 lg:table-cell"
+              hint="The last five games of this season only, most recent first. It does not run past the season you are looking at."
+            >
               Form
-            </th>
-            <th scope="col" className="label hidden py-2.5 pl-4 text-right font-normal lg:table-cell">
+            </ColumnHead>
+            <ColumnHead
+              align="right"
+              className="hidden pl-4 lg:table-cell"
+              hint="The date this player joined the league — the first game in which they appear rated at or above the threshold."
+            >
               Since
-            </th>
+            </ColumnHead>
           </tr>
         </thead>
         <tbody>

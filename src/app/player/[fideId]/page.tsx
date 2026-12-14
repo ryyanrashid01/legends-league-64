@@ -1,14 +1,16 @@
 import { connection } from "next/server";
+import type { Metadata } from "next";
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import { Flag } from "@/components/flag";
 import { SiteHeader } from "@/components/site-header";
 import { SiteFooter } from "@/components/site-footer";
+import { PlayerSeasons } from "@/components/player-seasons";
 import {
   getLeagueTable,
   getPlayer,
   getPlayerLedger,
-  getSeasons,
+  getPlayerSeasons,
   type Format,
 } from "@/lib/queries";
 
@@ -22,6 +24,21 @@ function signed(n: number): string {
  * boundaries would be better once there is a loading state worth showing.
  */
 export const instant = false;
+
+/** The tab should name the player being looked at. */
+export async function generateMetadata({
+  params,
+}: {
+  params: Promise<{ fideId: string }>;
+}): Promise<Metadata> {
+  const { fideId } = await params;
+  const player = await getPlayer(fideId);
+  return {
+    title: player
+      ? `${player.name} · Legends League 64`
+      : "Player · Legends League 64",
+  };
+}
 
 export default async function PlayerPage({
   params,
@@ -37,10 +54,17 @@ export default async function PlayerPage({
   const player = await getPlayer(fideId);
   if (!player) notFound();
 
-  const seasons = await getSeasons();
-  const format = (query.format ?? "classical") as Format;
+  const seasons = await getPlayerSeasons(player.playerId);
+
+  // Default to the season the player actually played most in, rather than
+  // assuming classical and the newest year — that hid whole careers.
+  const busiest = [...seasons].sort(
+    (a, b) => b.year - a.year || b.games - a.games,
+  )[0];
+
+  const format = (query.format ?? busiest?.format ?? "classical") as Format;
   const year = Number.parseInt(
-    query.year ?? String(seasons.find((s) => s.format === format)?.year ?? 2025),
+    query.year ?? String(busiest?.year ?? new Date().getUTCFullYear()),
     10,
   );
 
@@ -69,6 +93,15 @@ export default async function PlayerPage({
             )}
             {player.name}
           </h1>
+
+          <div className="mt-6">
+            <PlayerSeasons
+              fideId={player.fideId}
+              seasons={seasons}
+              activeYear={year}
+              activeFormat={format}
+            />
+          </div>
 
           <dl className="mt-7 grid grid-cols-3 gap-6 sm:grid-cols-6">
             {player.ratings.map((r) => (
