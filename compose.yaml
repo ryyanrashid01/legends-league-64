@@ -1,0 +1,21 @@
+services:
+  postgres:
+    image: postgres:18-alpine
+    container_name: ll64-postgres
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: ll64
+      POSTGRES_PASSWORD: ll64
+      POSTGRES_DB: ll64
+    ports:
+      - "127.0.0.1:55434:5432"
+    volumes:
+      - ll64-pgdata:/var/lib/postgresql
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U ll64 -d ll64"]
+      interval: 5s
+      timeout: 5s
+      retries: 20
+
+volumes:
+  ll64-pgdata:
