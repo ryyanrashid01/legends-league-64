@@ -45,7 +45,7 @@ echo "Syncing season $SEASON"
 psql "$REMOTE" -q -c "
   truncate performance_ratings, league_standings, league_ledger,
            league_memberships, games, player_ratings, players,
-           seasons, watched_events restart identity cascade;"
+           seasons, watched_events, broadcast_rounds restart identity cascade;"
 
 echo "Copying (remote row counts):"
 
@@ -70,13 +70,15 @@ copy players \
   "select id,fide_id,name,name_key,federation,title,sex,birth_year
    from players where id in ($PLAYER_SET)"
 
-# Only the newest rating period: the profile shows current ratings, nothing
-# plots the history yet.
+# Every period of the season, not just the newest. The standings are a rating
+# change across the year, so a remote holding one month cannot recompute them —
+# which is what stops the pipeline running anywhere but this machine.
 copy player_ratings \
   "player_id,period,format,rating,games,k_factor" \
   "select player_id,period,format,rating,games,k_factor
    from player_ratings
-   where period = (select max(period) from player_ratings)
+   where (period between '${SEASON}-01-01'::date and '${SEASON}-12-31'::date
+          or period = (select max(period) from player_ratings))
      and player_id in ($PLAYER_SET)"
 
 # Movetext is dropped: no query selects it, and it is most of the bytes.
@@ -100,6 +102,13 @@ copy league_standings \
 copy performance_ratings \
   "id,player_id,format,\"window\",window_start,window_end,games,score,opponent_average,rating_raw,rating,standard_error,rating_lower,rating_upper,qualified,rank" \
   "select id,player_id,format,\"window\",window_start,window_end,games,score,opponent_average,rating_raw,rating,standard_error,rating_lower,rating_upper,qualified,rank from performance_ratings where \"window\" like '$SEASON%'"
+
+# Which rounds have already been taken. Without it a remote crawl refetches
+# every round it has ever seen.
+copy broadcast_rounds \
+  "round_id,tournament_id,tournament_name,round_name,starts_at,finished,fetched_at,game_count" \
+  "select round_id,tournament_id,tournament_name,round_name,starts_at,finished,fetched_at,game_count
+   from broadcast_rounds"
 
 copy watched_events \
   "pattern,elite_games,last_seen,source,active" \
