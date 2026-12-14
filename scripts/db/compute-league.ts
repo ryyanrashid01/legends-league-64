@@ -61,50 +61,70 @@ async function computeSeason(
   const endsOn = String(season.ends_on);
 
   // --- 1. Membership -------------------------------------------------------
-  // Joined on the first day of the earliest period in which they reached the
-  // threshold. Dormant when their most recent period in the season is below it.
+  // Derived from the games themselves, not from the FIDE lists.
+  //
+  // FIDE publishes only the current month's list, so taking membership from it
+  // makes every player look as though they joined on the day of that snapshot
+  // and nothing in the season scores. A PGN's Elo tags, though, are the
+  // players' ratings *at the time the game was played* — so a player is
+  // admitted the first time they appear in a game rated at or above the
+  // threshold. That works backwards through the whole corpus with no archive.
+  //
+  // Dormant means their most recent appearance in the season is below the
+  // threshold: still in the table, keeping every point, shown de-emphasised.
+  await db.execute(sql`
+    delete from league_memberships
+    where season_year = ${year} and format = ${format}::format
+  `);
+
   await db.execute(sql`
     insert into league_memberships
       (season_year, format, player_id, joined_on, entry_rating, status, dropped_on, peak_rating)
-    with in_season as (
-      select player_id, period, rating,
-             row_number() over (partition by player_id order by period) as asc_rank,
-             row_number() over (partition by player_id order by period desc) as desc_rank
-      from player_ratings
+    with sides as (
+      select white_player_id as player_id, white_elo as elo, played_on, id
+      from games
       where format = ${format}::format
-        and period between ${startsOn}::date and ${endsOn}::date
+        and played_on between ${startsOn}::date and ${endsOn}::date
+        and white_player_id is not null and white_elo is not null
+        and variant is null
+      union all
+      select black_player_id, black_elo, played_on, id
+      from games
+      where format = ${format}::format
+        and played_on between ${startsOn}::date and ${endsOn}::date
+        and black_player_id is not null and black_elo is not null
+        and variant is null
+    ),
+    ranked as (
+      select *,
+        row_number() over (partition by player_id order by played_on desc, id desc) as recency
+      from sides
     ),
     crossed as (
-      select player_id, min(period) as joined_period
-      from in_season
-      where rating >= ${threshold}
+      select player_id, min(played_on) as joined_on, max(elo) as peak
+      from sides
+      where elo >= ${threshold}
       group by player_id
     )
     select
       ${year},
       ${format}::format,
       c.player_id,
-      date_trunc('month', c.joined_period)::date,
-      entry.rating,
-      case when latest.rating >= ${threshold} then 'active' else 'dormant' end::membership_status,
-      case when latest.rating >= ${threshold} then null else latest.period end,
-      peak.peak
+      c.joined_on,
+      entry.elo,
+      case when latest.elo >= ${threshold} then 'active' else 'dormant' end::membership_status,
+      case when latest.elo >= ${threshold} then null else latest.played_on end,
+      c.peak
     from crossed c
-    join in_season entry
-      on entry.player_id = c.player_id and entry.period = c.joined_period
     join lateral (
-      select rating, period from in_season i
-      where i.player_id = c.player_id and i.desc_rank = 1
+      select elo from sides s
+      where s.player_id = c.player_id and s.played_on = c.joined_on
+      order by s.elo desc limit 1
+    ) entry on true
+    join lateral (
+      select elo, played_on from ranked r
+      where r.player_id = c.player_id and r.recency = 1
     ) latest on true
-    join lateral (
-      select max(rating) as peak from in_season i where i.player_id = c.player_id
-    ) peak on true
-    on conflict (season_year, format, player_id) do update
-      set joined_on = excluded.joined_on,
-          entry_rating = excluded.entry_rating,
-          status = excluded.status,
-          dropped_on = excluded.dropped_on,
-          peak_rating = excluded.peak_rating
   `);
 
   // --- 2. Ledger -----------------------------------------------------------
@@ -145,6 +165,8 @@ async function computeSeason(
        and (g.white_player_id = m.player_id or g.black_player_id = m.player_id)
        and g.played_on >= m.joined_on
        and g.played_on <= ${endsOn}::date
+       -- Chess960 and Fischer Random are not in FIDE's three pools.
+       and g.variant is null
       left join lateral (
         select rating from player_ratings pr
         where pr.player_id = m.player_id
@@ -187,6 +209,20 @@ async function computeSeason(
   `);
 
   // --- 3. Standings --------------------------------------------------------
+  // Drop anyone who no longer has scoring games before rebuilding, or a player
+  // excluded by a later correction keeps a stale row and an inflated rank.
+  await db.execute(sql`
+    delete from league_standings st
+    where st.season_year = ${year}
+      and st.format = ${format}::format
+      and not exists (
+        select 1 from league_ledger l
+        where l.season_year = st.season_year
+          and l.format = st.format
+          and l.player_id = st.player_id
+      )
+  `);
+
   await db.execute(sql`
     insert into league_standings
       (season_year, format, player_id, points, points_per_game, games,

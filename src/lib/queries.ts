@@ -1,0 +1,234 @@
+import "server-only";
+import { sql } from "drizzle-orm";
+import { db } from "@/db/client";
+
+export type Format = "classical" | "rapid" | "blitz";
+export const FORMATS: Format[] = ["classical", "rapid", "blitz"];
+
+export function isFormat(value: string): value is Format {
+  return (FORMATS as string[]).includes(value);
+}
+
+async function rows<T>(query: Parameters<typeof db.execute>[0]): Promise<T[]> {
+  const result = (await db.execute(query)) as { rows: T[] };
+  return result.rows;
+}
+
+export interface SeasonOption {
+  year: number;
+  format: Format;
+  members: number;
+}
+
+/** Seasons that actually have a table, newest first. */
+export async function getSeasons(): Promise<SeasonOption[]> {
+  return rows<SeasonOption>(sql`
+    select s.year, s.format, count(st.player_id)::int as members
+    from seasons s
+    join league_standings st
+      on st.season_year = s.year and st.format = s.format
+    group by s.year, s.format
+    having count(st.player_id) > 0
+    order by s.year desc, s.format
+  `);
+}
+
+export interface LeagueRow {
+  playerId: number;
+  fideId: string;
+  name: string;
+  federation: string | null;
+  title: string | null;
+  rank: number;
+  previousRank: number | null;
+  points: number;
+  pointsPerGame: number;
+  games: number;
+  wins: number;
+  draws: number;
+  losses: number;
+  joinedOn: string;
+  entryRating: number;
+  peakRating: number | null;
+  status: "active" | "dormant";
+  /** Most recent results first: 1 win, 0.5 draw, 0 loss. */
+  form: number[];
+}
+
+export async function getLeagueTable(
+  year: number,
+  format: Format,
+): Promise<LeagueRow[]> {
+  return rows<LeagueRow>(sql`
+    select
+      st.player_id       as "playerId",
+      p.fide_id          as "fideId",
+      p.name,
+      p.federation,
+      p.title,
+      st.rank,
+      st.previous_rank   as "previousRank",
+      st.points::float8,
+      st.points_per_game::float8 as "pointsPerGame",
+      st.games, st.wins, st.draws, st.losses,
+      m.joined_on::text  as "joinedOn",
+      m.entry_rating     as "entryRating",
+      m.peak_rating      as "peakRating",
+      m.status,
+      coalesce(form.results, '{}') as form
+    from league_standings st
+    join players p on p.id = st.player_id
+    join league_memberships m
+      on m.season_year = st.season_year
+     and m.format = st.format
+     and m.player_id = st.player_id
+    left join lateral (
+      select array_agg(score order by played_on desc, id desc) as results
+      from (
+        select score, played_on, id
+        from league_ledger l
+        where l.season_year = st.season_year
+          and l.format = st.format
+          and l.player_id = st.player_id
+        order by played_on desc, id desc
+        limit 5
+      ) recent
+    ) form on true
+    where st.season_year = ${year} and st.format = ${format}::format
+    order by st.rank, p.name
+  `);
+}
+
+export interface PerformanceRow {
+  playerId: number;
+  fideId: string;
+  name: string;
+  title: string | null;
+  federation: string | null;
+  rank: number | null;
+  rating: number;
+  ratingLower: number;
+  ratingUpper: number;
+  standardError: number;
+  games: number;
+  score: number;
+  opponentAverage: number;
+  qualified: boolean;
+}
+
+export async function getPerformanceTable(
+  year: number,
+  format: Format,
+): Promise<PerformanceRow[]> {
+  return rows<PerformanceRow>(sql`
+    select
+      pr.player_id         as "playerId",
+      p.fide_id            as "fideId",
+      p.name, p.title, p.federation,
+      pr.rank,
+      pr.rating::float8,
+      pr.rating_lower::float8  as "ratingLower",
+      pr.rating_upper::float8  as "ratingUpper",
+      pr.standard_error::float8 as "standardError",
+      pr.games,
+      pr.score::float8,
+      pr.opponent_average::float8 as "opponentAverage",
+      pr.qualified
+    from performance_ratings pr
+    join players p on p.id = pr.player_id
+    where pr.format = ${format}::format and pr."window" = ${String(year)}
+    order by pr.qualified desc, pr.rating_lower desc
+  `);
+}
+
+export interface PlayerProfile {
+  playerId: number;
+  fideId: string;
+  name: string;
+  title: string | null;
+  federation: string | null;
+  birthYear: number | null;
+  ratings: { format: Format; rating: number; games: number }[];
+}
+
+export async function getPlayer(fideId: string): Promise<PlayerProfile | null> {
+  const [player] = await rows<Omit<PlayerProfile, "ratings">>(sql`
+    select id as "playerId", fide_id as "fideId", name, title, federation,
+           birth_year as "birthYear"
+    from players where fide_id = ${fideId}
+  `);
+  if (!player) return null;
+
+  const ratings = await rows<{ format: Format; rating: number; games: number }>(sql`
+    select distinct on (format) format, rating, games
+    from player_ratings
+    where player_id = ${player.playerId}
+    order by format, period desc
+  `);
+
+  return { ...player, ratings };
+}
+
+export interface LedgerEntry {
+  gameId: number;
+  playedOn: string;
+  memberRating: number;
+  opponentRating: number;
+  opponentName: string | null;
+  opponentFideId: string | null;
+  score: number;
+  expected: number;
+  points: number;
+  runningTotal: number;
+  event: string | null;
+}
+
+/** Every scoring game of a season, so any figure can be traced to one game. */
+export async function getPlayerLedger(
+  playerId: number,
+  year: number,
+  format: Format,
+): Promise<LedgerEntry[]> {
+  return rows<LedgerEntry>(sql`
+    select
+      l.game_id              as "gameId",
+      l.played_on::text      as "playedOn",
+      l.member_rating        as "memberRating",
+      l.opponent_rating      as "opponentRating",
+      opp.name               as "opponentName",
+      opp.fide_id            as "opponentFideId",
+      l.score::float8,
+      l.expected::float8,
+      l.points::float8,
+      l.running_total::float8 as "runningTotal",
+      g.event
+    from league_ledger l
+    join games g on g.id = l.game_id
+    left join players opp on opp.id = case
+      when g.white_player_id = l.player_id then g.black_player_id
+      else g.white_player_id end
+    where l.player_id = ${playerId}
+      and l.season_year = ${year}
+      and l.format = ${format}::format
+    order by l.played_on, l.game_id
+  `);
+}
+
+export interface Coverage {
+  games: number;
+  players: number;
+  seasons: number;
+  lastGame: string | null;
+}
+
+/** Headline figures for the footer — what the site is actually standing on. */
+export async function getCoverage(): Promise<Coverage> {
+  const [row] = await rows<Coverage>(sql`
+    select
+      (select count(*) from games)::int as games,
+      (select count(*) from players)::int as players,
+      (select count(distinct season_year) from league_standings)::int as seasons,
+      (select max(played_on)::text from games) as "lastGame"
+  `);
+  return row;
+}

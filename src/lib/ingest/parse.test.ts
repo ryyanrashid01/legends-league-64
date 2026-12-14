@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import {
   buildGameKey,
+  detectVariant,
   classifyFormat,
   extractFideId,
   normaliseName,
@@ -213,5 +214,26 @@ describe("isPlausibleGameDate", () => {
     expect(isPlausibleGameDate(null)).toBe(false);
     expect(isPlausibleGameDate("2026-12")).toBe(false);
     expect(isPlausibleGameDate("12/12/2026")).toBe(false);
+  });
+});
+
+describe("detectVariant", () => {
+  it("catches the Chess960 events that tag themselves as Standard", () => {
+    // These were scoring in the classical league until this existed.
+    expect(detectVariant("Freestyle Chess Grand Slam Tour Knock Out")).toBe("chess960");
+    expect(detectVariant("FIDE World Fischer Random Championship - Group A")).toBe("chess960");
+    expect(detectVariant("Biel Chess Festival GM1-960")).toBe("chess960");
+    expect(detectVariant("Accentus Chess 960")).toBe("chess960");
+  });
+
+  it("leaves standard events alone", () => {
+    expect(detectVariant("Tata Steel Masters 2024")).toBeNull();
+    expect(detectVariant("Norway Chess")).toBeNull();
+    expect(detectVariant(null)).toBeNull();
+  });
+
+  it("does not mistake a year in a player's name for the variant", () => {
+    // "Round 4: Ral Lustig, Melvin - Eriksson, Hans 1960" is in the real data.
+    expect(detectVariant("Round 4: Ral Lustig, Melvin - Eriksson, Hans 1960")).toBeNull();
   });
 });

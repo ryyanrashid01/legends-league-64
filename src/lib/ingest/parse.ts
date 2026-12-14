@@ -155,6 +155,30 @@ export function buildGameKey(game: {
 }
 
 /**
+ * Detect a non-standard variant from the event name.
+ *
+ * Broadcast PGN usually carries `Variant "Standard"` even for Chess960 events,
+ * so the tag cannot be trusted on its own: 135 Freestyle and Fischer Random
+ * games were scoring in the classical league, which was the whole of Carlsen's
+ * 2025 classical season. The event name is the reliable signal.
+ *
+ * The variant is stored rather than used to discard the game, so a Fischer
+ * Random league can be built on it later without re-ingesting anything.
+ *
+ * `\b960\b` deliberately does not match "1960", which appears in player names.
+ */
+export function detectVariant(
+  event: string | null | undefined,
+): "chess960" | null {
+  if (!event) return null;
+  const value = event.toLowerCase();
+  if (/freestyle|fischer\s*random|chess\s*960|\b960\b/.test(value)) {
+    return "chess960";
+  }
+  return null;
+}
+
+/**
  * Reject dates outside the plausible range for a broadcast game. Real data
  * contains values like "0012-10-12" from mistyped PGN, and a date centuries out
  * silently poisons every season window it lands in.

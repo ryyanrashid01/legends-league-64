@@ -15,6 +15,13 @@
       "when": 1797236666463,
       "tag": "0001_large_the_liberteens",
       "breakpoints": true
+    },
+    {
+      "idx": 2,
+      "version": "7",
+      "when": 1797238669351,
+      "tag": "0002_flippant_night_thrasher",
+      "breakpoints": true
     }
   ]
 }

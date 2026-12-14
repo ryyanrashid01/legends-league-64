@@ -3,6 +3,7 @@ import {
   buildGameKey,
   classifyFormat,
   extractFideId,
+  detectVariant,
   isPlausibleGameDate,
   normaliseName,
   normaliseResult,
@@ -46,6 +47,7 @@ export interface PreparedGame {
   /** Null when the time control could not be read. Resolved later, not dropped. */
   format: Format | null;
   timeControl: string | null;
+  variant: string | null;
   whiteName: string;
   blackName: string;
   whiteFideId: string | null;
@@ -74,6 +76,9 @@ export type PrepareOutcome =
  */
 export function prepareGame(raw: RawGame): PrepareOutcome {
   // Fischer Random and the rest get their own leagues later; not now.
+  // An explicit non-standard Variant tag is decisive. Where the tag says
+  // "Standard" but the event is a Freestyle or 960 one, detectVariant catches
+  // it below and the game is stored with its variant rather than discarded.
   if (raw.variant && raw.variant.toLowerCase() !== "standard") {
     return { ok: false, reason: "non_standard_variant" };
   }
@@ -111,6 +116,7 @@ export function prepareGame(raw: RawGame): PrepareOutcome {
       round: raw.round ?? null,
       format,
       timeControl: raw.timeControl ?? null,
+      variant: detectVariant(raw.event),
       whiteName: raw.white.trim(),
       blackName: raw.black.trim(),
       whiteFideId: extractFideId(raw.whiteFideId),

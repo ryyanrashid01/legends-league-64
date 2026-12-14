@@ -126,6 +126,12 @@ export const games = pgTable(
     format: formatEnum("format"),
     /** Exactly as the source gave it, however it was typed. */
     timeControl: text("time_control"),
+    /**
+     * Null for standard chess. Broadcast PGN usually tags Chess960 events as
+     * "Standard", so this is detected from the event name as well. Stored
+     * rather than discarded so a Fischer Random league can use it later.
+     */
+    variant: text("variant"),
 
     whitePlayerId: integer("white_player_id").references(() => players.id),
     blackPlayerId: integer("black_player_id").references(() => players.id),
