@@ -1,15 +1,49 @@
+"use client";
+
 import Link from "next/link";
-import { FormGuide } from "./form-guide";
 import { ColumnHead } from "./column-head";
 import { Flag } from "./flag";
+import { FormGuide } from "./form-guide";
 import { Movement } from "./movement";
+import { StatusMark } from "./status-mark";
+import { useSort } from "./sortable";
 import type { LeagueRow } from "@/lib/queries";
 
 function signed(n: number): string {
   return `${n >= 0 ? "+" : "−"}${Math.abs(n).toFixed(1)}`;
 }
 
-export function LeagueTable({ rows }: { rows: LeagueRow[] }) {
+const ACCESSORS = {
+  rank: (r: LeagueRow) => r.rank,
+  name: (r: LeagueRow) => r.name,
+  points: (r: LeagueRow) => r.points,
+  games: (r: LeagueRow) => r.games,
+  perGame: (r: LeagueRow) => r.pointsPerGame,
+  wins: (r: LeagueRow) => r.wins,
+  since: (r: LeagueRow) => r.joinedOn,
+} as const;
+
+type Key = keyof typeof ACCESSORS;
+
+export function LeagueTable({
+  rows,
+  titleMinGames,
+  format,
+  year,
+}: {
+  rows: LeagueRow[];
+  titleMinGames: number;
+  /** Carried into each player link so the profile opens on this season. */
+  format: string;
+  year: number;
+}) {
+  // Points descending is the table's own ranking; the arrow says so rather
+  // than leaving the reader to infer it.
+  const { sorted, sort, toggle } = useSort<LeagueRow, Key>(rows, ACCESSORS, {
+    key: "points",
+    direction: "desc",
+  });
+
   if (rows.length === 0) {
     return (
       <p className="border border-border p-6 text-sm text-muted-foreground">
@@ -18,86 +52,93 @@ export function LeagueTable({ rows }: { rows: LeagueRow[] }) {
     );
   }
 
+  const head = (
+    key: Key,
+    label: string,
+    options: { hint?: string; align?: "left" | "right"; className?: string; preferred?: "asc" | "desc" } = {},
+  ) => (
+    <ColumnHead
+      sortKey={key}
+      activeKey={sort.key}
+      direction={sort.direction}
+      onSort={(k, p) => toggle(k as Key, p)}
+      hint={options.hint}
+      align={options.align}
+      className={options.className}
+      preferred={options.preferred}
+    >
+      {label}
+    </ColumnHead>
+  );
+
   return (
     <div className="overflow-x-auto">
       <table className="marked-table w-full border-collapse text-sm">
         <caption className="sr-only">
-          Legends League standings. Points are 2700 plus the sum of k × (score −
-          expected) over every scoring game, where the expectation comes from the
-          player&rsquo;s own real rating.
+          Legends League standings, sorted by {sort.key}. Points are 2700 plus
+          the sum of k × (score − expected) over every scoring game, where the
+          expectation comes from the player&rsquo;s own real rating.
         </caption>
         <thead>
           <tr className="border-y border-border">
-            <ColumnHead className="pr-2">#</ColumnHead>
-            <ColumnHead>Player</ColumnHead>
-            <ColumnHead
-              align="right"
-              hint="2700 plus every point earned this season."
-            >
-              Points
-            </ColumnHead>
-            <ColumnHead
-              align="right"
-              className="pl-4"
-              hint="Points gained or lost against expectation, this season."
-            >
-              Net
-            </ColumnHead>
-            <ColumnHead
-              align="right"
-              className="pl-4"
-              hint="Games played: scoring games this season, from the day the player joined the league. Games before that do not count."
-            >
-              GP
-            </ColumnHead>
-            <ColumnHead
-              align="right"
-              className="hidden pl-4 sm:table-cell"
-              hint="Wins, draws and losses in this season's scoring games."
-            >
-              W–D–L
-            </ColumnHead>
-            <ColumnHead
-              align="right"
-              className="hidden pl-4 md:table-cell"
-              hint="Net points divided by games played — the rate behind the total."
-            >
-              /Game
-            </ColumnHead>
+            {head("rank", "#", { className: "pr-2", preferred: "asc" })}
+            {head("name", "Player", { preferred: "asc" })}
+            {head("points", "Points", {
+              align: "right",
+              hint: "2700 plus every point earned this season.",
+            })}
+            {head("points", "Net", {
+              align: "right",
+              className: "pl-4",
+              hint: "Points gained or lost against expectation, this season.",
+            })}
+            {head("games", "GP", {
+              align: "right",
+              className: "pl-4",
+              hint: "Games played this season, from the day the player joined the league. Games before that do not count.",
+            })}
+            {head("wins", "W–D–L", {
+              align: "right",
+              className: "hidden pl-4 sm:table-cell",
+              hint: "Wins, draws and losses in this season's scoring games. Sorts by wins.",
+            })}
+            {head("perGame", "/Game", {
+              align: "right",
+              className: "hidden pl-4 md:table-cell",
+              hint: "Net points divided by games played — the rate behind the total.",
+            })}
             <ColumnHead
               className="hidden pl-4 lg:table-cell"
               hint="The last five games of this season only, most recent first. It does not run past the season you are looking at."
             >
               Form
             </ColumnHead>
-            <ColumnHead
-              align="right"
-              className="hidden pl-4 lg:table-cell"
-              hint="The date this player joined the league — the first game in which they appear rated at or above the threshold."
-            >
-              Since
-            </ColumnHead>
+            {head("since", "Since", {
+              align: "right",
+              className: "hidden pl-4 lg:table-cell",
+              preferred: "asc",
+              hint: "The date this player joined the league — the first game in which they appear rated at or above the threshold.",
+            })}
           </tr>
         </thead>
         <tbody>
-          {rows.map((row) => {
+          {sorted.map((row) => {
             const net = row.points - 2700;
             return (
-              <tr
-                key={row.playerId}
-                className={`row-mark border-b border-border/60 ${
-                  row.status === "dormant" ? "dimmed" : ""
-                }`}
-              >
+              <tr key={row.playerId} className="row-mark border-b border-border/60">
                 <td className="num py-2.5 pr-2 text-xs text-muted-foreground">
-                  <span className={`flex items-center gap-1.5 ${row.rank <= 3 && row.status === "active" ? "rank-lead" : ""}`}>
+                  <span
+                    className={`flex items-center gap-1.5 ${
+                      row.rank <= 3 && row.titleEligible ? "rank-lead" : ""
+                    }`}
+                  >
                     {row.rank}
                     <Movement rank={row.rank} previousRank={row.previousRank} />
                   </span>
                 </td>
                 <td className="py-2.5">
                   <Link
-                    href={`/player/${row.fideId}`}
+                    href={`/player/${row.fideId}?year=${year}&format=${format}`}
                     className="group flex items-baseline gap-2"
                   >
                     {row.title && (
@@ -107,14 +148,13 @@ export function LeagueTable({ rows }: { rows: LeagueRow[] }) {
                       {row.name}
                     </span>
                     <Flag code={row.federation} />
-                    {row.status === "dormant" && (
-                      <span
-                        className="label text-[9px]"
-                        title="Dropped below 2700 during the season. Keeps every point earned."
-                      >
-                        dormant
-                      </span>
+                    {!row.titleEligible && row.status !== "dormant" && (
+                      <StatusMark
+                        status="provisional"
+                        detail={`${titleMinGames} games are needed for the title race.`}
+                      />
                     )}
+                    {row.status === "dormant" && <StatusMark status="dormant" />}
                   </Link>
                 </td>
                 <td className="num py-2.5 text-right font-semibold">

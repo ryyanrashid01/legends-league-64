@@ -51,6 +51,8 @@ export interface LeagueRow {
   entryRating: number;
   peakRating: number | null;
   status: "active" | "dormant";
+  /** Has enough games to be in the running for the season title. */
+  titleEligible: boolean;
   /** Most recent results first: 1 win, 0.5 draw, 0 loss. */
   form: number[];
 }
@@ -75,6 +77,7 @@ export async function getLeagueTable(
       m.entry_rating     as "entryRating",
       m.peak_rating      as "peakRating",
       m.status,
+      st.title_eligible as "titleEligible",
       coalesce(form.results, '{}') as form
     from league_standings st
     join players p on p.id = st.player_id
@@ -145,6 +148,7 @@ export interface SeasonParams {
   entryThreshold: number;
   kFactor: number;
   performanceMinGames: number;
+  titleMinGames: number;
 }
 
 export async function getSeasonParams(
@@ -154,7 +158,8 @@ export async function getSeasonParams(
   const [row] = await rows<SeasonParams>(sql`
     select entry_threshold as "entryThreshold",
            k_factor as "kFactor",
-           performance_min_games as "performanceMinGames"
+           performance_min_games as "performanceMinGames",
+           title_min_games as "titleMinGames"
     from seasons where year = ${year} and format = ${format}::format
   `);
   return row ?? null;

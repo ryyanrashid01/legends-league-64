@@ -44,7 +44,7 @@ async function computeSeason(
 ) {
   const [season] = await db.execute(sql`
     select year, format, starts_on, ends_on, entry_threshold,
-           starting_points, k_factor
+           starting_points, k_factor, title_min_games
     from seasons
     where year = ${year} and format = ${format}::format
   `).then((r: { rows: Record<string, unknown>[] }) => r.rows);
@@ -55,6 +55,7 @@ async function computeSeason(
   }
 
   const threshold = Number(season.entry_threshold);
+  const titleMinGames = Number(season.title_min_games);
   const k = Number(season.k_factor);
   const startingPoints = Number(season.starting_points);
   const startsOn = String(season.starts_on);
@@ -231,7 +232,7 @@ async function computeSeason(
   await db.execute(sql`
     insert into league_standings
       (season_year, format, player_id, points, points_per_game, games,
-       wins, draws, losses, rank, previous_rank, computed_at)
+       wins, draws, losses, rank, previous_rank, title_eligible, computed_at)
     with totals as (
       select
         player_id,
@@ -251,6 +252,7 @@ async function computeSeason(
       t.games, t.wins, t.draws, t.losses,
       rank() over (order by t.net desc),
       existing.rank,
+      t.games >= ${titleMinGames},
       now()
     from totals t
     left join league_standings existing
@@ -266,6 +268,7 @@ async function computeSeason(
           losses = excluded.losses,
           previous_rank = league_standings.rank,
           rank = excluded.rank,
+          title_eligible = excluded.title_eligible,
           computed_at = now()
   `);
 

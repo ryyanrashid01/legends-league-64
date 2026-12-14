@@ -8,19 +8,44 @@
  * keep the download small. See isArmageddon for why the clocks are the only
  * trustworthy signal.
  */
-import { and, eq, isNotNull, isNull, sql } from "drizzle-orm";
+import { and, eq, isNotNull, isNull, or, sql } from "drizzle-orm";
 import { connect } from "@/db/connect";
 import { games } from "@/db/schema";
 import { isArmageddon } from "@/lib/ingest/parse";
 
 const { db, pool } = connect();
 
+// Re-evaluated from scratch every run, including games already marked, so a
+// correction to the detector unmarks its own false positives.
 const candidates = await db
-  .select({ id: games.id, pgn: games.pgn })
+  .select({ id: games.id, pgn: games.pgn, variant: games.variant })
   .from(games)
-  .where(and(isNotNull(games.pgn), isNull(games.variant)));
+  .where(
+    and(
+      isNotNull(games.pgn),
+      or(isNull(games.variant), eq(games.variant, "armageddon")),
+    ),
+  );
 
 const hits = candidates.filter((g) => isArmageddon(g.pgn)).map((g) => g.id);
+const unmark = candidates
+  .filter((g) => g.variant === "armageddon" && !isArmageddon(g.pgn))
+  .map((g) => g.id);
+
+if (unmark.length > 0) {
+  const CLEAR = 500;
+  for (let i = 0; i < unmark.length; i += CLEAR) {
+    const slice = unmark.slice(i, i + CLEAR);
+    await db.execute(sql`
+      update games set variant = null
+      where id in (${sql.join(
+        slice.map((id) => sql`${id}`),
+        sql`, `,
+      )})
+    `);
+  }
+  console.log(`${unmark.length} games unmarked by the corrected detector`);
+}
 
 console.log(
   `${candidates.length.toLocaleString()} games with movetext, ${hits.length} Armageddon`,

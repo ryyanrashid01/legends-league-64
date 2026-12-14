@@ -189,9 +189,14 @@ export function buildGameKey(game: {
 }
 
 /**
- * The two players' starting clocks, read from the movetext's `%clk`
- * annotations. Clocks only count down, so the first reading for each colour is
- * the best estimate of what they began with.
+ * Each player's highest clock reading, which is the best available estimate of
+ * what they started with.
+ *
+ * `%clk` is recorded *after* a move, so the first reading already excludes the
+ * time spent on move one — and a grandmaster who thinks five minutes over his
+ * first move in a two-hour game leaves a five-minute hole. Taking the maximum
+ * over the whole game instead of the first reading survives that. Readings
+ * alternate White, Black, White, Black, so parity says whose each one is.
  */
 export function startingClocks(movetext: string | null | undefined): {
   white: number | null;
@@ -199,37 +204,45 @@ export function startingClocks(movetext: string | null | undefined): {
 } {
   if (!movetext) return { white: null, black: null };
 
-  const readings: number[] = [];
+  let white: number | null = null;
+  let black: number | null = null;
+  let index = 0;
+
   const pattern = /\[%clk\s+(\d+):(\d{2}):(\d{2})(?:\.\d+)?\]/g;
   let match: RegExpExecArray | null;
   while ((match = pattern.exec(movetext)) !== null) {
-    readings.push(
-      Number(match[1]) * 3600 + Number(match[2]) * 60 + Number(match[3]),
-    );
-    if (readings.length >= 2) break;
+    const seconds =
+      Number(match[1]) * 3600 + Number(match[2]) * 60 + Number(match[3]);
+    if (index % 2 === 0) white = Math.max(white ?? 0, seconds);
+    else black = Math.max(black ?? 0, seconds);
+    index += 1;
   }
 
-  return { white: readings[0] ?? null, black: readings[1] ?? null };
+  return { white, black };
 }
 
-/** Clocks within this many seconds of each other count as equal. */
+/** Absolute floor, so a second or two of noise never counts. */
 const CLOCK_TOLERANCE = 45;
+/**
+ * And a relative one. The gap that matters is proportional: an Armageddon is
+ * 10:00 against 7:00, a 30% difference, while the gap a long think opens in a
+ * two-hour game is a few per cent of it.
+ */
+const CLOCK_TOLERANCE_RATIO = 0.1;
 
 /**
  * Whether a game is an Armageddon, decided by its own clocks.
  *
  * In standard chess both players begin with the same time; an Armageddon gives
- * White more time and Black draw odds, so the starting clocks differ — 10:00
- * against 7:00 at Norway Chess. That inequality is definitional, which makes
- * it the one reliable test available.
+ * White more and Black draw odds, so the starting clocks differ — 10:00 against
+ * 7:00 at Norway Chess. That inequality is definitional, which makes it the one
+ * reliable test available.
  *
- * Nothing else works. The round is named "Round 2 | Armageddon", but relying on
- * that is reading meaning out of a label. The game's own TimeControl tag is
+ * Nothing else works. The round may be named "Round 2 | Armageddon", but that
+ * is reading meaning out of a label, and the game's own TimeControl tag is
  * worse than useless: at Norway Chess 2026 the organiser copied the classical
- * "40/7200:0+10" onto nine of the ten Armageddon rounds, so a game played in
- * ten minutes claims a two-hour control. The clocks cannot lie in the same way,
- * because they are a recording of what happened rather than a description of
- * what was intended.
+ * "40/7200:0+10" onto nine of the ten Armageddon rounds. The clocks are a
+ * recording of what happened rather than a description of what was intended.
  *
  * Armageddons are not FIDE-rated in any pool, so a game identified here is
  * excluded from every league — the same treatment Chess960 gets.
@@ -237,7 +250,12 @@ const CLOCK_TOLERANCE = 45;
 export function isArmageddon(movetext: string | null | undefined): boolean {
   const { white, black } = startingClocks(movetext);
   if (white === null || black === null) return false;
-  return Math.abs(white - black) > CLOCK_TOLERANCE;
+
+  const gap = Math.abs(white - black);
+  const larger = Math.max(white, black);
+  return (
+    gap > CLOCK_TOLERANCE && gap > larger * CLOCK_TOLERANCE_RATIO
+  );
 }
 
 /**

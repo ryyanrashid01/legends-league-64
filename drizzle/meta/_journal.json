@@ -36,6 +36,13 @@
       "when": 1797240879316,
       "tag": "0004_living_the_hand",
       "breakpoints": true
+    },
+    {
+      "idx": 5,
+      "version": "7",
+      "when": 1797244896616,
+      "tag": "0005_many_ego",
+      "breakpoints": true
     }
   ]
 }

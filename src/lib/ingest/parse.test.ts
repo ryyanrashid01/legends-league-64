@@ -335,11 +335,11 @@ describe("matchesWatchlist", () => {
 describe("isArmageddon", () => {
   // Real movetext from Norway Chess 2026: White 10:00, Black 7:00.
   const armageddon =
-    "1. Nf3 { [%eval 0.1] [%clk 0:09:58] } 1... d5 { [%eval 0.18] [%clk 0:06:59] } 2. e3 { [%clk 0:09:57] }";
+    "1. Nf3 { [%eval 0.1] [%clk 0:09:58] } 1... d5 { [%eval 0.18] [%clk 0:06:59] } 2. e3 { [%clk 0:09:57] } 2... Nf6 { [%clk 0:06:54] }";
   const classical =
-    "1. e4 { [%eval 0.18] [%clk 1:30:53] } 1... c5 { [%eval 0.32] [%clk 1:30:41] } 2. Nc3 { [%clk 1:30:55] }";
+    "1. e4 { [%eval 0.18] [%clk 1:30:53] } 1... c5 { [%eval 0.32] [%clk 1:30:41] } 2. Nc3 { [%clk 1:30:55] } 2... Nc6 { [%clk 1:30:54] }";
 
-  it("reads the two starting clocks", () => {
+  it("reads each player's highest clock, not their first", () => {
     expect(startingClocks(armageddon)).toEqual({ white: 598, black: 419 });
   });
 
@@ -351,9 +351,19 @@ describe("isArmageddon", () => {
     expect(isArmageddon(classical)).toBe(false);
   });
 
-  it("tolerates the few seconds a first move takes", () => {
-    const normal = "1. e4 { [%clk 1:29:58] } 1... c5 { [%clk 1:29:41] }";
-    expect(isArmageddon(normal)).toBe(false);
+  it("does not mistake a long think on move one for an Armageddon", () => {
+    // Two Candidates 2026 games were wrongly excluded this way: White spent
+    // five minutes on his first move of a two-hour game, so his first clock
+    // reading sat five minutes under Black's.
+    const longThink =
+      "1. d4 { [%clk 1:55:02] } 1... Nf6 { [%clk 1:59:51] } 2. c4 { [%clk 1:54:30] } 2... e6 { [%clk 1:59:10] }";
+    expect(isArmageddon(longThink)).toBe(false);
+  });
+
+  it("still catches a short Armageddon where the gap is proportionally large", () => {
+    const short =
+      "1. e4 { [%clk 0:05:00] } 1... c5 { [%clk 0:04:00] } 2. Nf3 { [%clk 0:04:55] } 2... d6 { [%clk 0:03:55] }";
+    expect(isArmageddon(short)).toBe(true);
   });
 
   it("says no when there are no clocks to read", () => {

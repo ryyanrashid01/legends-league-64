@@ -56,17 +56,27 @@ export default async function PlayerPage({
 
   const seasons = await getPlayerSeasons(player.playerId);
 
-  // Default to the season the player actually played most in, rather than
-  // assuming classical and the newest year — that hid whole careers.
-  const busiest = [...seasons].sort(
-    (a, b) => b.year - a.year || b.games - a.games,
-  )[0];
+  // Arriving from a table carries that table's season in the query, so the
+  // profile opens on what you were just looking at. Landing here cold —
+  // a shared link, a search — falls back to the newest classical season the
+  // player has, because that is the one people mean by default.
+  const latestClassical = seasons.find((s) => s.format === "classical");
+  const fallback = latestClassical ?? seasons[0];
 
-  const format = (query.format ?? busiest?.format ?? "classical") as Format;
-  const year = Number.parseInt(
-    query.year ?? String(busiest?.year ?? new Date().getUTCFullYear()),
-    10,
-  );
+  const format = (query.format ?? fallback?.format ?? "classical") as Format;
+  const requestedYear = query.year
+    ? Number.parseInt(query.year, 10)
+    : undefined;
+
+  // If the season asked for does not exist for this player, keep the format
+  // and show their most recent year in it rather than an empty ledger.
+  const inFormat = seasons.filter((s) => s.format === format);
+  const year =
+    requestedYear && inFormat.some((s) => s.year === requestedYear)
+      ? requestedYear
+      : (inFormat[0]?.year ??
+        fallback?.year ??
+        new Date().getUTCFullYear());
 
   const [ledger, league] = await Promise.all([
     getPlayerLedger(player.playerId, year, format),
@@ -190,7 +200,8 @@ export default async function PlayerPage({
                       <td className="py-2">
                         {entry.opponentFideId ? (
                           <Link
-                            href={`/player/${entry.opponentFideId}`}
+                            // Clicking an opponent keeps you in the same season.
+                            href={`/player/${entry.opponentFideId}?year=${year}&format=${format}`}
                             className="hover:text-key"
                           >
                             {entry.opponentName}

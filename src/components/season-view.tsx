@@ -30,6 +30,10 @@ export async function SeasonView({
     getSeasonParams(year, format),
   ]);
   const minGames = params?.performanceMinGames ?? 15;
+  const titleMinGames = params?.titleMinGames ?? 15;
+  const inRace = league.filter(
+    (r) => r.titleEligible && r.status === "active",
+  ).length;
 
   const years = [
     ...new Set(seasons.filter((s) => s.format === format).map((s) => s.year)),
@@ -47,11 +51,18 @@ export async function SeasonView({
             {
               id: "league",
               label: "Legends League",
-              meta: String(league.length),
-              metaHint: `${league.length} players have reached ${params?.entryThreshold ?? 2700} at some point this season.`,
+              meta: `${inRace}/${league.length}`,
+              metaHint: `${league.length} players have reached ${params?.entryThreshold ?? 2700} this season; ${inRace} have the ${titleMinGames} games needed to be in the running for the title. The rest are still listed with every point they earned.`,
               explain: "/method#league",
               explainLabel: "How the Legends League is scored",
-              table: <LeagueTable rows={league} />,
+              table: (
+                <LeagueTable
+                  rows={league}
+                  titleMinGames={titleMinGames}
+                  format={format}
+                  year={year}
+                />
+              ),
             },
             {
               id: "performance",
@@ -60,7 +71,14 @@ export async function SeasonView({
               metaHint: `${ranked} of ${performance.length} players have the ${minGames} games needed for a rank. The rest are still measured and shown.`,
               explain: "/method#performance",
               explainLabel: "How performance ratings are fitted and ranked",
-              table: <PerformanceTable rows={performance} minGames={minGames} />,
+              table: (
+                <PerformanceTable
+                  rows={performance}
+                  minGames={minGames}
+                  format={format}
+                  year={year}
+                />
+              ),
             },
           ]}
         />

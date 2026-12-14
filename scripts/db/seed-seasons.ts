@@ -10,6 +10,12 @@
  *  - kFactor follows FIDE: 10 for established classical players above 2400, a
  *    flat 20 in rapid and blitz. Note that K only scales the points axis — it
  *    cannot reorder the table — so this is a readability choice.
+ *  - titleMinGames marks who is in the running for the season title. It is
+ *    not a gate: every member stays in the table with every point they earned,
+ *    the way a batting title has a qualification while the stats page still
+ *    lists everyone. It exists because the counting stat protects the top of
+ *    the table but not the middle — a player on three games can finish above
+ *    one on thirty when both are a point or two above expectation.
  *  - performanceMinGames gates the *performance* table only, and is set low on
  *    purpose. The credible interval already does the statistical work — a
  *    short sample gets a wide bar and sorts down the table on its own — so the
@@ -29,9 +35,9 @@ import { connect } from "@/db/connect";
 import { seasons } from "@/db/schema";
 
 const PARAMETERS = [
-  { format: "classical" as const, entryThreshold: 2700, kFactor: 10, performanceMinGames: 15 },
-  { format: "rapid" as const, entryThreshold: 2700, kFactor: 20, performanceMinGames: 12 },
-  { format: "blitz" as const, entryThreshold: 2700, kFactor: 20, performanceMinGames: 15 },
+  { format: "classical" as const, entryThreshold: 2700, kFactor: 10, performanceMinGames: 15, titleMinGames: 15 },
+  { format: "rapid" as const, entryThreshold: 2700, kFactor: 20, performanceMinGames: 8, titleMinGames: 10 },
+  { format: "blitz" as const, entryThreshold: 2700, kFactor: 20, performanceMinGames: 15, titleMinGames: 15 },
 ];
 
 async function main() {
@@ -56,6 +62,7 @@ async function main() {
         startingPoints: 2700,
         kFactor: p.kFactor,
         performanceMinGames: p.performanceMinGames,
+        titleMinGames: p.titleMinGames,
         isCurrent: year === currentYear,
       })),
     )
@@ -65,6 +72,7 @@ async function main() {
         entryThreshold: sql`excluded.entry_threshold`,
         kFactor: sql`excluded.k_factor`,
         performanceMinGames: sql`excluded.performance_min_games`,
+        titleMinGames: sql`excluded.title_min_games`,
         isCurrent: sql`excluded.is_current`,
       },
     });

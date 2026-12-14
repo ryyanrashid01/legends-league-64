@@ -45,6 +45,12 @@ import {
   type SkipReason,
 } from "@/lib/ingest/games";
 
+/**
+ * How deep a single query is followed. A common surname can return pages
+ * reaching back to 2020; the date cutoff normally stops it long before this.
+ */
+const MAX_SEARCH_PAGES = 12;
+
 interface Args {
   pages: number;
   round?: string;
@@ -70,16 +76,28 @@ interface Args {
    * pages of chess nobody here follows.
    */
   search: boolean;
+  /**
+   * Discover events by searching for the tracked players' names instead of
+   * for event names.
+   *
+   * This is the better question. An event watchlist asks "which tournaments do
+   * I think matter", and gets the answer wrong whenever an organiser renames
+   * something — the 2026 World Championship was missed because no query for an
+   * event name found it, while a search for "sindarov" returned it first. The
+   * player list comes from the FIDE rating lists, so it needs no guessing.
+   */
+  byPlayer: boolean;
   /** Upper date bound, to pin a crawl to one season. */
   until?: string;
 }
 
 function parseArgs(argv: readonly string[]): Args {
-  const args: Args = { pages: 10, dryRun: false, watchlist: false, search: false };
+  const args: Args = { pages: 10, dryRun: false, watchlist: false, search: false, byPlayer: false };
   for (let i = 0; i < argv.length; i += 1) {
     if (argv[i] === "--dry-run") args.dryRun = true;
     else if (argv[i] === "--watchlist") args.watchlist = true;
     else if (argv[i] === "--search") args.search = true;
+    else if (argv[i] === "--by-player") args.byPlayer = true;
     else if (argv[i] === "--until") args.until = argv[(i += 1)];
     else if (argv[i] === "--pages") args.pages = Number(argv[(i += 1)]);
     else if (argv[i] === "--round") args.round = argv[(i += 1)];
@@ -103,7 +121,7 @@ async function main() {
     .values({ job: "lichess_broadcasts", note: JSON.stringify(args) })
     .returning({ id: ingestRuns.id });
 
-  const patterns = args.watchlist || args.search
+  const patterns = args.watchlist || args.search || args.byPlayer
     ? (
         await db
           .select({ pattern: watchedEvents.pattern })
@@ -227,7 +245,11 @@ async function main() {
 
   if (args.round) {
     await ingestRound({ roundId: args.round, tournamentId: "(direct)" });
-  } else if (args.search) {
+  } else if (args.search || args.byPlayer) {
+    // --by-player is a search, not a list walk: it asks the search endpoint
+    // for each tracked player by name. Falling through to the paging branch
+    // crawled every broadcast on the site instead, which is slow and still
+    // misses events.
     const known = new Set(
       (
         await db
@@ -242,43 +264,80 @@ async function main() {
     const minTier = args.minTier ?? 4;
     const seenTours = new Set<string>();
 
-    for (const [i, pattern] of patterns.entries()) {
-      const page = await client.getJson<BroadcastSearchPage>(
-        `/api/broadcast/search?q=${encodeURIComponent(pattern)}`,
-      );
+    // Searching by player name finds every event they appeared in, however
+    // the organiser chose to name it.
+    const queries = args.byPlayer
+      ? (
+          await db.execute(sql`
+            select distinct split_part(p.name, ',', 1) as q
+            from players p
+            join player_ratings r on r.player_id = p.id
+            where r.rating >= 2700
+              and r.period = (select max(period) from player_ratings)
+            order by 1
+          `)
+        ).rows.map((r: Record<string, unknown>) => String(r.q))
+      : patterns;
 
-      const hits = (page.currentPageResults ?? []).filter((entry) => {
-        const tour = entry.tour;
-        if (seenTours.has(tour.id)) return false;
-        if ((tour.tier ?? 0) < minTier) return false;
-        const when = tour.dates?.[0] ?? 0;
-        return when >= from && when <= to;
-      });
+    if (args.byPlayer) console.log(`${queries.length} tracked players`);
 
-      if (hits.length === 0) continue;
-      console.log(
-        `[${i + 1}/${patterns.length}] "${pattern}" — ${hits.length} tournaments in range`,
-      );
+    for (const [i, pattern] of queries.entries()) {
+      // The search endpoint paginates, 24 tournaments to a page, roughly
+      // newest first. Reading only the first page silently caps every query at
+      // 24 tournaments across all time — which is how Giri's Total Chess
+      // Championship went missing while the event sat in the results.
+      let searchPage: number | null = 1;
+      let found = 0;
 
-      for (const entry of hits) {
-        seenTours.add(entry.tour.id);
-        const detail = await client.getJson<{ rounds?: BroadcastRound[] }>(
-          `/api/broadcast/${entry.tour.id}`,
+      while (searchPage !== null && searchPage <= MAX_SEARCH_PAGES) {
+        const page: BroadcastSearchPage = await client.getJson(
+          `/api/broadcast/search?q=${encodeURIComponent(pattern)}&page=${searchPage}`,
         );
-        const fideTc = entry.tour.info?.fideTC ?? null;
+        const results = page.currentPageResults ?? [];
+        if (results.length === 0) break;
 
-        for (const round of detail.rounds ?? []) {
-          if (!round.finished || known.has(round.id)) continue;
-          known.add(round.id);
-          await ingestRound({
-            roundId: round.id,
-            tournamentId: entry.tour.id,
-            tournamentName: entry.tour.name,
-            roundName: round.name,
-            startsAt: round.startsAt ?? null,
-            fideTc,
-          });
+        const hits = results.filter((entry) => {
+          const tour = entry.tour;
+          if (seenTours.has(tour.id)) return false;
+          if ((tour.tier ?? 0) < minTier) return false;
+          const when = tour.dates?.[0] ?? 0;
+          return when >= from && when <= to;
+        });
+
+        for (const entry of hits) {
+          seenTours.add(entry.tour.id);
+          found += 1;
+          const detail = await client.getJson<{ rounds?: BroadcastRound[] }>(
+            `/api/broadcast/${entry.tour.id}`,
+          );
+          const fideTc = entry.tour.info?.fideTC ?? null;
+
+          for (const round of detail.rounds ?? []) {
+            if (!round.finished || known.has(round.id)) continue;
+            known.add(round.id);
+            await ingestRound({
+              roundId: round.id,
+              tournamentId: entry.tour.id,
+              tournamentName: entry.tour.name,
+              roundName: round.name,
+              startsAt: round.startsAt ?? null,
+              fideTc,
+            });
+          }
         }
+
+        // Results run roughly newest first, so once a whole page predates the
+        // window there is nothing left to find for this query.
+        const newest = Math.max(0, ...results.map((e) => e.tour.dates?.[0] ?? 0));
+        if (newest > 0 && newest < from) break;
+
+        searchPage = page.nextPage ?? null;
+      }
+
+      if (found > 0) {
+        console.log(
+          `[${i + 1}/${queries.length}] "${pattern}" — ${found} tournaments in range`,
+        );
       }
     }
   } else {

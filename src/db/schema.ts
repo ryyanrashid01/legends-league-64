@@ -216,6 +216,15 @@ export const seasons = pgTable(
     kFactor: integer("k_factor").notNull(),
     /** Games needed to qualify for the *performance* table. */
     performanceMinGames: integer("performance_min_games").notNull(),
+    /**
+     * Games needed to be in the running for the season title.
+     *
+     * Not a gate on the table: everyone who joined the league is listed and
+     * keeps their points. This only marks who is competing for the year, the
+     * way a batting title has a plate-appearance qualification while the stats
+     * page still shows every player.
+     */
+    titleMinGames: integer("title_min_games").notNull().default(15),
     isCurrent: boolean("is_current").notNull().default(false),
   },
   (t) => [primaryKey({ columns: [t.year, t.format] })],
@@ -310,6 +319,8 @@ export const leagueStandings = pgTable(
     rank: integer("rank"),
     /** Rank as of the previous recompute, for movement arrows. */
     previousRank: integer("previous_rank"),
+    /** Has enough games to be in the running for the season title. */
+    titleEligible: boolean("title_eligible").notNull().default(true),
     computedAt: timestamp("computed_at", { withTimezone: true })
       .notNull()
       .defaultNow(),

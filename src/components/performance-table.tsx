@@ -1,6 +1,10 @@
+"use client";
+
 import Link from "next/link";
+import { useSort } from "./sortable";
 import { ColumnHead } from "./column-head";
 import { Flag } from "./flag";
+import { StatusMark } from "./status-mark";
 import type { PerformanceRow } from "@/lib/queries";
 
 /**
@@ -46,13 +50,55 @@ function Interval({
   );
 }
 
+const ACCESSORS = {
+  rank: (r: PerformanceRow) => r.rank,
+  name: (r: PerformanceRow) => r.name,
+  rating: (r: PerformanceRow) => r.rating,
+  lower: (r: PerformanceRow) => r.ratingLower,
+  games: (r: PerformanceRow) => r.games,
+  opponents: (r: PerformanceRow) => r.opponentAverage,
+} as const;
+
+type Key = keyof typeof ACCESSORS;
+
 export function PerformanceTable({
   rows,
   minGames,
+  format,
+  year,
 }: {
   rows: PerformanceRow[];
   minGames: number;
+  /** Carried into each player link so the profile opens on this season. */
+  format: string;
+  year: number;
 }) {
+  // Ranked on the lower bound, not the headline rating — that is the whole
+  // point of the table, and the arrow in the header is what makes it visible.
+  const { sorted, sort, toggle } = useSort<PerformanceRow, Key>(rows, ACCESSORS, {
+    key: "lower",
+    direction: "desc",
+  });
+
+  const head = (
+    key: Key,
+    label: string,
+    options: { hint?: string; align?: "left" | "right"; className?: string; preferred?: "asc" | "desc" } = {},
+  ) => (
+    <ColumnHead
+      sortKey={key}
+      activeKey={sort.key}
+      direction={sort.direction}
+      onSort={(k, p) => toggle(k as Key, p)}
+      hint={options.hint}
+      align={options.align}
+      className={options.className}
+      preferred={options.preferred}
+    >
+      {label}
+    </ColumnHead>
+  );
+
   if (rows.length === 0) {
     return (
       <p className="border border-border p-6 text-sm text-muted-foreground">
@@ -75,58 +121,48 @@ export function PerformanceTable({
         </caption>
         <thead>
           <tr className="border-y border-border">
-            <ColumnHead className="pr-2">#</ColumnHead>
-            <ColumnHead>Player</ColumnHead>
-            <ColumnHead
-              align="right"
-              className="pl-4"
-              hint="The rating this player's results imply, fitted against every opponent individually and shrunk toward their own rating."
-            >
-              Perf
-            </ColumnHead>
-            <ColumnHead
-              align="right"
-              className="hidden pl-4 sm:table-cell"
-              hint="The bottom of the 95% interval. The table ranks on this, so a short hot streak sorts below a long strong season."
-            >
-              Lower
-            </ColumnHead>
+            {head("rank", "#", { className: "pr-2", preferred: "asc" })}
+            {head("name", "Player", { preferred: "asc" })}
+            {head("rating", "Perf", {
+              align: "right",
+              className: "pl-4",
+              hint: "The rating this player's results imply, fitted against every opponent individually and shrunk toward their own rating. Note the table does NOT rank on this.",
+            })}
+            {head("lower", "Lower", {
+              align: "right",
+              className: "hidden pl-4 sm:table-cell",
+              hint: "The bottom of the 95% interval, and what the table ranks on by default. A short hot streak has a wide interval, so it sorts below a long strong season even with a higher Perf.",
+            })}
             <ColumnHead
               className="hidden w-48 pl-4 md:table-cell"
               hint="How certain the estimate is: a wide bar means few games. The tick is the estimate itself."
             >
               95% interval
             </ColumnHead>
-            <ColumnHead
-              align="right"
-              className="pl-4"
-              hint={`Games played this season. Below ${minGames}, a player is still measured and shown but not given a rank.`}
-            >
-              GP
-            </ColumnHead>
-            <ColumnHead
-              align="right"
-              className="hidden pl-4 lg:table-cell"
-              hint="Mean rating of the opponents faced."
-            >
-              Opp avg
-            </ColumnHead>
+            {head("games", "GP", {
+              align: "right",
+              className: "pl-4",
+              hint: `Games played this season. Below ${minGames}, a player is still measured and shown but not given a rank.`,
+            })}
+            {head("opponents", "Opp avg", {
+              align: "right",
+              className: "hidden pl-4 lg:table-cell",
+              hint: "Mean rating of the opponents faced.",
+            })}
           </tr>
         </thead>
         <tbody>
-          {rows.map((row) => (
+          {sorted.map((row) => (
             <tr
               key={row.playerId}
-              className={`row-mark border-b border-border/60 ${
-                row.qualified ? "" : "dimmed"
-              }`}
+              className="row-mark border-b border-border/60"
             >
               <td className="num py-2.5 pr-2 text-xs text-muted-foreground">
                 {row.rank ?? "—"}
               </td>
               <td className="py-2.5">
                 <Link
-                  href={`/player/${row.fideId}`}
+                  href={`/player/${row.fideId}?year=${year}&format=${format}`}
                   className="group flex items-baseline gap-2"
                 >
                   {row.title && (
@@ -137,12 +173,10 @@ export function PerformanceTable({
                   </span>
                   <Flag code={row.federation} />
                   {!row.qualified && (
-                    <span
-                      className="label text-[9px]"
-                      title={`Fewer than ${minGames} games this season, so not given a rank. Still measured and still shown — the interval already reflects the smaller sample.`}
-                    >
-                      unranked
-                    </span>
+                    <StatusMark
+                      status="provisional"
+                      detail={`${minGames} games are needed for a rank.`}
+                    />
                   )}
                 </Link>
               </td>
