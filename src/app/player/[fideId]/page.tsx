@@ -147,7 +147,12 @@ export default async function PlayerPage({
             Every scoring game, and the expectation it was measured against.
           </p>
 
-          <LedgerTable rows={ledger} year={year} format={format} />
+          <LedgerTable
+            rows={ledger}
+            year={year}
+            format={format}
+            ratedGames={standing?.games ?? 0}
+          />
         </section>
       </main>
 

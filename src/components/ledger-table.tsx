@@ -28,10 +28,17 @@ export function LedgerTable({
   rows,
   year,
   format,
+  ratedGames,
 }: {
   rows: LedgerEntry[];
   year: number;
   format: string;
+  /**
+   * FIDE's own count of rated games this season. The ledger is built from
+   * broadcast relays and will usually hold fewer, so the two are shown
+   * together rather than letting the difference look like a fault.
+   */
+  ratedGames: number;
 }) {
   const [shown, setShown] = useState(Math.min(PAGE, rows.length));
   const sentinel = useRef<HTMLTableRowElement | null>(null);
@@ -54,13 +61,27 @@ export function LedgerTable({
 
   if (rows.length === 0) {
     return (
-      <p className="mt-5 border border-border p-6 text-sm text-muted-foreground">
-        No scoring games recorded in this season.{" "}
-        <Link href="/" className="underline underline-offset-2">
+      <div className="mt-5 border border-border p-6 text-sm text-muted-foreground">
+        {ratedGames > 0 ? (
+          <p className="max-w-xl leading-relaxed">
+            FIDE counted{" "}
+            <span className="num text-foreground">{ratedGames}</span> rated{" "}
+            {ratedGames === 1 ? "game" : "games"} for this player in this
+            season, and the standings include all of them. We hold a
+            game-by-game record of none: those come from broadcast relays, and
+            not every rated event is relayed. The points are right; the detail
+            is missing.
+          </p>
+        ) : (
+          <p>No rated games in this season.</p>
+        )}
+        <Link
+          href="/"
+          className="mt-3 inline-block underline underline-offset-2 hover:text-key"
+        >
           Back to the table
         </Link>
-        .
-      </p>
+      </div>
     );
   }
 
@@ -174,7 +195,16 @@ export function LedgerTable({
 
       <p className="mt-3 text-[11px] text-muted-foreground">
         Showing <span className="num">{visible.length}</span> of{" "}
-        <span className="num">{rows.length}</span> scoring games.
+        <span className="num">{rows.length}</span> games we hold a record of.
+        {ratedGames > rows.length && (
+          <>
+            {" "}
+            FIDE counted{" "}
+            <span className="num">{ratedGames}</span> rated games this season —
+            the standings include all of them, but only relayed events have a
+            game-by-game record.
+          </>
+        )}
       </p>
     </div>
   );
