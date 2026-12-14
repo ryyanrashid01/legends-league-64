@@ -34,12 +34,14 @@ function Interval({
 
   return (
     <span
-      className="relative block h-3 w-full bg-muted"
+      className="relative block h-3 w-full bg-muted/60"
       role="img"
       aria-label={`Estimate ${Math.round(rating)}, interval ${Math.round(lower)} to ${Math.round(upper)}`}
     >
       <span
-        className="absolute top-1/2 h-[3px] -translate-y-1/2 bg-board-dark"
+        // --faint, not --board-dark: the board tones sit two percent apart
+        // from the track in dark mode, which made the bar invisible against it.
+        className="absolute top-1/2 h-[4px] -translate-y-1/2 bg-faint"
         style={{ left: `${left}%`, width: `${Math.max(right - left, 0.5)}%` }}
       />
       <span
