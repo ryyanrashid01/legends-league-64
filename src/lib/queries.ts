@@ -270,7 +270,9 @@ export async function getPlayerLedger(
     where l.player_id = ${playerId}
       and l.season_year = ${year}
       and l.format = ${format}::format
-    order by l.played_on, l.game_id
+    -- Newest first: the running total then reads downward from where the
+    -- player stands now, instead of making the reader scroll to find it.
+    order by l.played_on desc, l.game_id desc
   `);
 }
 

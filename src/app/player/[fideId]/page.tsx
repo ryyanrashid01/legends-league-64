@@ -1,10 +1,10 @@
 import { connection } from "next/server";
 import type { Metadata } from "next";
-import Link from "next/link";
 import { notFound } from "next/navigation";
 import { Flag } from "@/components/flag";
 import { SiteHeader } from "@/components/site-header";
 import { SiteFooter } from "@/components/site-footer";
+import { LedgerTable } from "@/components/ledger-table";
 import { PlayerSeasons } from "@/components/player-seasons";
 import {
   getLeagueTable,
@@ -14,9 +14,6 @@ import {
   type Format,
 } from "@/lib/queries";
 
-function signed(n: number): string {
-  return `${n >= 0 ? "+" : "−"}${Math.abs(n).toFixed(2)}`;
-}
 
 /**
  * Every figure on this page comes from Postgres, so the route blocks on its
@@ -146,112 +143,11 @@ export default async function PlayerPage({
             {year} ledger
             <span className="label ml-3">{format}</span>
           </h2>
-          <p className="mt-1.5 max-w-xl text-xs leading-relaxed text-muted-foreground">
-            Every scoring game, with the expectation it was measured against. The
-            league total is the sum of this column and nothing else — any figure
-            on the site traces back to one row here.
+          <p className="mt-1.5 text-xs text-muted-foreground">
+            Every scoring game, and the expectation it was measured against.
           </p>
 
-          {ledger.length === 0 ? (
-            <p className="mt-5 border border-border p-6 text-sm text-muted-foreground">
-              No scoring games in this season.{" "}
-              <Link href="/" className="underline underline-offset-2">
-                Back to the table
-              </Link>
-              .
-            </p>
-          ) : (
-            <div className="mt-5 overflow-x-auto">
-              <table className="w-full border-collapse text-sm">
-                <thead>
-                  <tr className="border-y border-border">
-                    <th scope="col" className="label py-2.5 text-left font-normal">
-                      Date
-                    </th>
-                    <th scope="col" className="label py-2.5 text-left font-normal">
-                      Opponent
-                    </th>
-                    <th scope="col" className="label hidden py-2.5 pl-4 text-right font-normal sm:table-cell">
-                      Rating
-                    </th>
-                    <th scope="col" className="label py-2.5 pl-4 text-right font-normal">
-                      Score
-                    </th>
-                    <th scope="col" className="label py-2.5 pl-4 text-right font-normal">
-                      Expected
-                    </th>
-                    <th scope="col" className="label py-2.5 pl-4 text-right font-normal">
-                      Points
-                    </th>
-                    <th scope="col" className="label hidden py-2.5 pl-4 text-right font-normal md:table-cell">
-                      Running
-                    </th>
-                  </tr>
-                </thead>
-                <tbody>
-                  {ledger.map((entry) => (
-                    <tr
-                      key={entry.gameId}
-                      className="border-b border-border/60 hover:bg-muted/60"
-                    >
-                      <td className="num py-2 text-[11px] text-muted-foreground">
-                        {entry.playedOn}
-                      </td>
-                      <td className="py-2">
-                        {entry.opponentFideId ? (
-                          <Link
-                            // Clicking an opponent keeps you in the same season.
-                            href={`/player/${entry.opponentFideId}?year=${year}&format=${format}`}
-                            className="hover:text-key"
-                          >
-                            {entry.opponentName}
-                          </Link>
-                        ) : (
-                          (entry.opponentName ?? "—")
-                        )}
-                        {entry.event && (
-                          <span className="ml-2 text-[10px] text-faint">
-                            {entry.event}
-                          </span>
-                        )}
-                      </td>
-                      <td className="num hidden py-2 pl-4 text-right text-xs text-muted-foreground sm:table-cell">
-                        {entry.opponentRating}
-                      </td>
-                      <td
-                        className="num py-2 pl-4 text-right text-xs"
-                        style={{
-                          color:
-                            entry.score === 1
-                              ? "var(--win)"
-                              : entry.score === 0
-                                ? "var(--loss)"
-                                : "var(--draw)",
-                        }}
-                      >
-                        {entry.score === 0.5 ? "½" : entry.score}
-                      </td>
-                      <td className="num py-2 pl-4 text-right text-xs text-muted-foreground">
-                        {entry.expected.toFixed(2)}
-                      </td>
-                      <td
-                        className="num py-2 pl-4 text-right text-xs"
-                        style={{
-                          color:
-                            entry.points >= 0 ? "var(--win)" : "var(--loss)",
-                        }}
-                      >
-                        {signed(entry.points)}
-                      </td>
-                      <td className="num hidden py-2 pl-4 text-right text-xs md:table-cell">
-                        {(2700 + entry.runningTotal).toFixed(1)}
-                      </td>
-                    </tr>
-                  ))}
-                </tbody>
-              </table>
-            </div>
-          )}
+          <LedgerTable rows={ledger} year={year} format={format} />
         </section>
       </main>
 
