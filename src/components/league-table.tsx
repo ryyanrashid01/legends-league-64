@@ -158,15 +158,15 @@ export function LeagueTable({
                   </Link>
                 </td>
                 <td className="num py-2.5 text-right font-semibold">
-                  <span className="inline-flex items-baseline gap-1">
+                  <span className="inline-flex items-baseline gap-1.5">
                     {row.points.toFixed(1)}
                     {row.liveGames > 0 && (
                       <span
-                        className="size-1.5 translate-y-[-3px] rounded-full bg-key"
-                        style={{ borderRadius: "9999px" }}
-                        title={`Includes ${signed(row.livePoints)} from ${row.liveGames} game${row.liveGames === 1 ? "" : "s"} played since the last FIDE rating list. The rest is settled.`}
-                        aria-label="Includes live games"
-                      />
+                        className="label border border-key/40 px-1 py-px text-[8px] leading-none text-key"
+                        title={`Includes ${signed(row.livePoints)} from ${row.liveGames} game${row.liveGames === 1 ? "" : "s"} played since the last FIDE rating list. The rest of the total is settled.`}
+                      >
+                        live
+                      </span>
                     )}
                   </span>
                 </td>
@@ -196,6 +196,20 @@ export function LeagueTable({
           })}
         </tbody>
       </table>
+
+      {/*
+        A marker nobody can read is not a marker. The tooltip explains the
+        detail; this says what the thing is at a glance.
+      */}
+      {rows.some((r) => r.liveGames > 0) && (
+        <p className="mt-3 flex items-center gap-2 text-[11px] text-muted-foreground">
+          <span className="label border border-key/40 px-1 py-px text-[8px] leading-none text-key">
+            live
+          </span>
+          Total includes games played since the last FIDE rating list. Hover for
+          the breakdown; everything else is settled.
+        </p>
+      )}
     </div>
   );
 }
