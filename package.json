@@ -29,7 +29,8 @@
     "db:sync-remote": "bash scripts/db/sync-to-remote.sh",
     "coverage": "bun run scripts/db/coverage.ts",
     "ingest:fide-season": "bash scripts/ingest/fide-season.sh",
-    "compute:ledger": "bun run scripts/db/compute-ledger.ts"
+    "compute:ledger": "bun run scripts/db/compute-ledger.ts",
+    "refresh": "bash scripts/db/refresh.sh"
   },
   "dependencies": {
     "@base-ui/react": "^1.9.0",
