@@ -163,9 +163,9 @@ export function LeagueTable({
                     {row.liveGames > 0 && (
                       <span
                         className="label border border-key/40 px-1 py-px text-[8px] leading-none text-key"
-                        title={`Includes ${signed(row.livePoints)} from ${row.liveGames} game${row.liveGames === 1 ? "" : "s"} played since the last FIDE rating list. The rest of the total is settled.`}
+                        title={`${signed(row.livePoints)} of this total comes from ${row.liveGames} game${row.liveGames === 1 ? "" : "s"} FIDE has not published a list for yet. The rest is settled.`}
                       >
-                        live
+                        prov.
                       </span>
                     )}
                   </span>
@@ -204,10 +204,10 @@ export function LeagueTable({
       {rows.some((r) => r.liveGames > 0) && (
         <p className="mt-3 flex items-center gap-2 text-[11px] text-muted-foreground">
           <span className="label border border-key/40 px-1 py-px text-[8px] leading-none text-key">
-            live
+            prov.
           </span>
-          Total includes games played since the last FIDE rating list. Hover for
-          the breakdown; everything else is settled.
+          Part of this total is provisional: it comes from games FIDE has not
+          published a rating list for yet. Hover for the breakdown.
         </p>
       )}
     </div>
