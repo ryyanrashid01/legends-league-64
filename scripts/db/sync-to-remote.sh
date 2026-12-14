@@ -35,6 +35,12 @@ copy() {
   psql "$REMOTE" -tAc "select count(*) from $table"
 }
 
+# Bring the remote schema up to date first. Copying rows into a schema that
+# is a migration behind produces a site that builds, deploys, and then 500s on
+# a column that does not exist — which is exactly what happened.
+echo "Migrating remote schema"
+DATABASE_URL="$REMOTE" bunx drizzle-kit migrate 2>&1 | tail -1
+
 echo "Syncing season $SEASON"
 psql "$REMOTE" -q -c "
   truncate performance_ratings, league_standings, league_ledger,
@@ -88,8 +94,8 @@ copy league_ledger \
   "select id,season_year,format,player_id,game_id,played_on,member_rating,opponent_rating,score,expected,points,running_total from league_ledger where season_year = $SEASON"
 
 copy league_standings \
-  "season_year,format,player_id,points,points_per_game,games,wins,draws,losses,rank,previous_rank,title_eligible" \
-  "select season_year,format,player_id,points,points_per_game,games,wins,draws,losses,rank,previous_rank,title_eligible from league_standings where season_year = $SEASON"
+  "season_year,format,player_id,points,points_per_game,games,wins,draws,losses,rank,previous_rank,title_eligible,live_points,live_games,recent_change,recent_games" \
+  "select season_year,format,player_id,points,points_per_game,games,wins,draws,losses,rank,previous_rank,title_eligible,live_points,live_games,recent_change,recent_games from league_standings where season_year = $SEASON"
 
 copy performance_ratings \
   "id,player_id,format,\"window\",window_start,window_end,games,score,opponent_average,rating_raw,rating,standard_error,rating_lower,rating_upper,qualified,rank" \
