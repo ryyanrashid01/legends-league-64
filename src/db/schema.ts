@@ -330,6 +330,17 @@ export const leagueStandings = pgTable(
      */
     livePoints: real("live_points").notNull().default(0),
     liveGames: integer("live_games").notNull().default(0),
+    /**
+     * Rating change over the most recent published period — momentum.
+     *
+     * Taken from the FIDE lists rather than from recent games, so it is
+     * complete and comparable across every member. A figure derived from the
+     * games we happen to hold would be a different number for each player
+     * depending on how well that month was covered.
+     */
+    recentChange: real("recent_change").notNull().default(0),
+    /** Games FIDE counted in that period. */
+    recentGames: integer("recent_games").notNull().default(0),
     /** Has enough games to be in the running for the season title. */
     titleEligible: boolean("title_eligible").notNull().default(true),
     computedAt: timestamp("computed_at", { withTimezone: true })

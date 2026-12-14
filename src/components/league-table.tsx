@@ -19,6 +19,7 @@ const ACCESSORS = {
   points: (r: LeagueRow) => r.points,
   games: (r: LeagueRow) => r.games,
   perGame: (r: LeagueRow) => r.pointsPerGame,
+  recent: (r: LeagueRow) => r.recentChange,
   wins: (r: LeagueRow) => r.wins,
   since: (r: LeagueRow) => r.joinedOn,
 } as const;
@@ -102,6 +103,11 @@ export function LeagueTable({
               className: "hidden pl-4 sm:table-cell",
               hint: "Wins, draws and losses in this season's scoring games. Sorts by wins.",
             })}
+            {head("recent", "Last mo.", {
+              align: "right",
+              className: "pl-4",
+              hint: "Rating change over the most recent published FIDE period — recent momentum, separate from the season total. Complete for every player, because it comes from the rating lists rather than from the games we happen to hold.",
+            })}
             {head("perGame", "/Game", {
               align: "right",
               className: "hidden pl-4 md:table-cell",
@@ -178,6 +184,24 @@ export function LeagueTable({
                 </td>
                 <td className="num py-2.5 pl-4 text-right text-xs text-muted-foreground">
                   {row.games}
+                </td>
+                <td
+                  className="num py-2.5 pl-4 text-right text-xs"
+                  style={{
+                    color:
+                      row.recentChange > 0
+                        ? "var(--win)"
+                        : row.recentChange < 0
+                          ? "var(--loss)"
+                          : "var(--faint)",
+                  }}
+                  title={
+                    row.recentGames > 0
+                      ? `${row.recentGames} rated game${row.recentGames === 1 ? "" : "s"} in the last published period`
+                      : "No rated games in the last published period"
+                  }
+                >
+                  {row.recentChange === 0 ? "—" : signed(row.recentChange)}
                 </td>
                 <td className="num hidden py-2.5 pl-4 text-right text-xs text-muted-foreground sm:table-cell">
                   {row.wins}–{row.draws}–{row.losses}

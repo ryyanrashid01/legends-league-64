@@ -47,6 +47,9 @@ export interface LeagueRow {
   /** Of `points`, how much comes from games since the last FIDE list. */
   livePoints: number;
   liveGames: number;
+  /** Rating change over the most recent published FIDE period. */
+  recentChange: number;
+  recentGames: number;
   wins: number;
   draws: number;
   losses: number;
@@ -78,6 +81,8 @@ export async function getLeagueTable(
       st.games, st.wins, st.draws, st.losses,
       st.live_points::float8 as "livePoints",
       st.live_games as "liveGames",
+      st.recent_change::float8 as "recentChange",
+      st.recent_games as "recentGames",
       m.joined_on::text  as "joinedOn",
       m.entry_rating     as "entryRating",
       m.peak_rating      as "peakRating",

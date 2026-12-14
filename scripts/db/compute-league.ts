@@ -147,7 +147,7 @@ async function computeSeason(
     insert into league_standings
       (season_year, format, player_id, points, points_per_game, games,
        wins, draws, losses, rank, previous_rank, title_eligible,
-       live_points, live_games, computed_at)
+       live_points, live_games, recent_change, recent_games, computed_at)
     with member_periods as (
       select m.player_id, r.period, r.rating, r.games
       from league_memberships m
@@ -193,6 +193,24 @@ async function computeSeason(
       where season_year = ${year} and format = ${format}::format
       group by player_id
     ),
+    -- The most recent published period, for momentum. Complete by
+    -- construction, unlike anything derived from the games we hold.
+    recent as (
+      select mp.player_id,
+             (mp.rating - prev.rating)::float8 as change,
+             mp.games::int as games
+      from member_periods mp
+      join lateral (
+        select rating from player_ratings r
+        where r.player_id = mp.player_id
+          and r.format = ${format}::format
+          and r.period < mp.period
+        order by r.period desc limit 1
+      ) prev on true
+      where mp.period = (
+        select max(period) from member_periods m2 where m2.player_id = mp.player_id
+      )
+    ),
     -- Games played after the newest published list: the live tail.
     live as (
       select player_id,
@@ -220,10 +238,13 @@ async function computeSeason(
       (t.games + coalesce(l.games, 0)) >= ${titleMinGames},
       coalesce(l.points, 0),
       coalesce(l.games, 0),
+      coalesce(rc.change, 0),
+      coalesce(rc.games, 0),
       now()
     from totals t
     left join observed o on o.player_id = t.player_id
     left join live l on l.player_id = t.player_id
+    left join recent rc on rc.player_id = t.player_id
   `);
 
   const [counts] = await db
