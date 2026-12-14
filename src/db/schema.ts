@@ -319,6 +319,17 @@ export const leagueStandings = pgTable(
     rank: integer("rank"),
     /** Rank as of the previous recompute, for movement arrows. */
     previousRank: integer("previous_rank"),
+    /**
+     * Of `points`, how much comes from games played since the last published
+     * FIDE list — the live tail, computed from broadcasts.
+     *
+     * The settled part of a season comes from the monthly lists and cannot be
+     * wrong; only this tail depends on game coverage, and it spans days rather
+     * than a year, over current broadcasts where coverage is strongest. Kept
+     * separate so the site can show which part of a figure is provisional.
+     */
+    livePoints: real("live_points").notNull().default(0),
+    liveGames: integer("live_games").notNull().default(0),
     /** Has enough games to be in the running for the season title. */
     titleEligible: boolean("title_eligible").notNull().default(true),
     computedAt: timestamp("computed_at", { withTimezone: true })

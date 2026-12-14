@@ -288,6 +288,10 @@ async function main() {
       // Championship went missing while the event sat in the results.
       let searchPage: number | null = 1;
       let found = 0;
+      // Logged on entry, not on completion: a query that turns up a team event
+      // can spend many minutes fetching its rounds, and silence that long
+      // looks like a hang.
+      console.log(`[${i + 1}/${queries.length}] ${pattern}`);
 
       while (searchPage !== null && searchPage <= MAX_SEARCH_PAGES) {
         const page: BroadcastSearchPage = await client.getJson(
@@ -334,11 +338,7 @@ async function main() {
         searchPage = page.nextPage ?? null;
       }
 
-      if (found > 0) {
-        console.log(
-          `[${i + 1}/${queries.length}] "${pattern}" — ${found} tournaments in range`,
-        );
-      }
+      if (found > 0) console.log(`  (${found} tournaments)`);
     }
   } else {
     // Which rounds have we already taken? A finished round never changes.

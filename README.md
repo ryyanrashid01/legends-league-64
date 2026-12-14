@@ -98,9 +98,34 @@ No scraping. Three sources, each doing one job — full detail in
 
 | Source | Role |
 | --- | --- |
-| [Lichess tournament dataset](https://huggingface.co/datasets/Lichess/tournament-chess-games) | ~931k historical over-the-board games (CC-BY-SA-4.0) |
-| [Lichess Broadcast API](https://lichess.org/api) | Everything since, and live |
-| [FIDE rating lists](https://ratings.fide.com/download_lists.phtml) | Real ratings, the 2700 gate, coverage auditing |
+| [FIDE monthly rating lists](https://ratings.fide.com/download_lists.phtml) | **The league table.** Twelve files a year, per format |
+| [Lichess Broadcast API](https://lichess.org/api) | The live tail, the ledger, the form guide |
+| [Lichess tournament dataset](https://huggingface.co/datasets/Lichess/tournament-chess-games) | ~931k historical games (CC-BY-SA-4.0) |
+
+### Why the league is not computed from games
+
+A player's FIDE rating change across a period is, by definition,
+`K × Σ(score − expected)` against their real rating — which is exactly what
+this league scores. So twelve monthly lists describe a season completely,
+while crawling the games that produced it never can: elite players play rated
+events nobody broadcasts.
+
+That matters more than it sounds. **A counting stat built from partial coverage
+is not a smaller version of the truth, it is a different number.** Measured
+against FIDE, a games-derived table had one player at −18 where FIDE had him
+level, and another at +14 where FIDE had him −3. Wrong signs, not short totals.
+A performance rating with half the games widens its interval and tells you;
+a points total with half the games just lies.
+
+So the settled season comes from the rating lists, and the games played **since
+the last published list** are scored from broadcasts and added on top — the
+live tail, marked with a dot in the table. Only that tail depends on game
+coverage, it spans days rather than a year, and it covers current broadcasts
+where coverage is strongest.
+
+Games still carry everything the lists cannot: the per-game ledger, the form
+guide, the opponents, and the sample the performance ratings are fitted on.
+Those are rate statistics, and they degrade gracefully.
 
 Lichess is a nonprofit run on donations and volunteer relay operators, and says
 plainly that they would rather add an endpoint than have anyone scrape. The

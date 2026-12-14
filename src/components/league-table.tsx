@@ -158,7 +158,17 @@ export function LeagueTable({
                   </Link>
                 </td>
                 <td className="num py-2.5 text-right font-semibold">
-                  {row.points.toFixed(1)}
+                  <span className="inline-flex items-baseline gap-1">
+                    {row.points.toFixed(1)}
+                    {row.liveGames > 0 && (
+                      <span
+                        className="size-1.5 translate-y-[-3px] rounded-full bg-key"
+                        style={{ borderRadius: "9999px" }}
+                        title={`Includes ${signed(row.livePoints)} from ${row.liveGames} game${row.liveGames === 1 ? "" : "s"} played since the last FIDE rating list. The rest is settled.`}
+                        aria-label="Includes live games"
+                      />
+                    )}
+                  </span>
                 </td>
                 <td
                   className="num py-2.5 pl-4 text-right text-xs"

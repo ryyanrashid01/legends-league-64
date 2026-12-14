@@ -43,6 +43,13 @@
       "when": 1797244896616,
       "tag": "0005_many_ego",
       "breakpoints": true
+    },
+    {
+      "idx": 6,
+      "version": "7",
+      "when": 1797248851468,
+      "tag": "0006_soft_longshot",
+      "breakpoints": true
     }
   ]
 }

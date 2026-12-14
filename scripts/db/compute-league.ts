@@ -1,35 +1,49 @@
 /**
- * Rebuild the Legends League ledger and standings for a season.
+ * Rebuild the Legends League standings for a season, from the FIDE monthly
+ * rating lists.
  *
- *   bun run compute:league                            # current year, all formats
+ *   bun run compute:league                            # current year
  *   bun run compute:league --year 2026 --format classical
+ *
+ * The league is computed from rating changes, not from games.
+ *
+ * A player's FIDE rating change across a period is, by definition,
+ * K x sum(score - expected) measured against their real rating — which is
+ * precisely what this league scores. So the twelve monthly lists describe a
+ * season exactly, while crawling the games that produced it never can: elite
+ * players play rated events nobody broadcasts, and a counting stat built from
+ * a partial sample is not a smaller version of the truth, it is a different
+ * number. Measured against FIDE, a games-derived table had Abdusattorov at
+ * -18 where FIDE had him level, and Firouzja at +14 where FIDE had him -3 —
+ * wrong signs, not just short totals.
+ *
+ * That would leave the table a month stale, so the live tail is added back
+ * on top: the settled part of the season comes from the lists, and the games
+ * played since the last published list are scored from broadcasts and added.
+ * Only the tail depends on game coverage, it spans days rather than a year,
+ * and it covers current broadcasts where coverage is strongest. The two parts
+ * are stored separately so the site can show which is provisional.
+ *
+ * Games are still ingested, and they still matter: the per-game ledger, the
+ * form guide and the performance ratings all come from them. Those are rate
+ * statistics and degrade gracefully — fewer games widens an interval and says
+ * so. The league is the one place partial coverage could lie silently, so it
+ * no longer depends on it.
  *
  * Three steps, each idempotent:
  *
- *  1. Membership. Rolling admission — a player joins on the first day of the
- *     rating period in which they first reach the season's threshold, and that
- *     date is kept. Games before it do not score. Once in, a member stays in for
- *     the rest of the season even after dropping back below the line; they are
- *     marked `dormant` instead, keeping every point earned but rendered
- *     de-emphasised so they do not compete for attention with the players still
- *     above it.
+ *  1. Membership. Rolling admission — a player joins in the first rating
+ *     period of the season in which they reach the threshold, and games before
+ *     that do not score. Once in, a member stays in for the rest of the season
+ *     even after dropping back below the line; they are marked `dormant`.
  *
- *  2. Ledger. One row per scoring game, holding the expectation the member was
- *     measured against, so every figure on the site is auditable to one game.
+ *  2. Standings. Points are the sum of the member's rating changes from the
+ *     period they joined to the end of the season, and games played is FIDE's
+ *     own count over the same periods.
  *
- *  3. Standings. Totals, rates and ranks, with the previous rank preserved for
- *     movement arrows.
- *
- * On which rating sets the bar: the member's own *real* rating, never their
- * league score. That is what makes the 2700 reset mean something — it gives
- * every member the same bar of zero, so the table answers "who most exceeded
- * what they were supposed to do" rather than re-deriving who is strongest.
- *
- * And on where that rating comes from: a PGN's `WhiteElo`/`BlackElo` tags are
- * the players' ratings *at the time the game was played*, which is exactly what
- * the expectation needs. The monthly FIDE list is the fallback, because we can
- * only download the current one — historical months would have to be archived
- * going forward.
+ *  3. Ledger. Still built from games, for the player pages, and still the
+ *     source of the form guide and the win/draw/loss record. It is explicitly
+ *     a partial view and is no longer what the table totals.
  */
 import { sql } from "drizzle-orm";
 import { connect } from "@/db/connect";
@@ -42,12 +56,16 @@ async function computeSeason(
   year: number,
   format: Format,
 ) {
-  const [season] = await db.execute(sql`
-    select year, format, starts_on, ends_on, entry_threshold,
-           starting_points, k_factor, title_min_games
-    from seasons
-    where year = ${year} and format = ${format}::format
-  `).then((r: { rows: Record<string, unknown>[] }) => r.rows);
+  const [season] = await db
+    .execute(
+      sql`
+        select year, format, starts_on, ends_on, entry_threshold,
+               starting_points, title_min_games
+        from seasons
+        where year = ${year} and format = ${format}::format
+      `,
+    )
+    .then((r: { rows: Record<string, unknown>[] }) => r.rows);
 
   if (!season) {
     console.log(`${year} ${format}: no season row — run seed:seasons first`);
@@ -55,24 +73,31 @@ async function computeSeason(
   }
 
   const threshold = Number(season.entry_threshold);
-  const titleMinGames = Number(season.title_min_games);
-  const k = Number(season.k_factor);
   const startingPoints = Number(season.starting_points);
+  const titleMinGames = Number(season.title_min_games);
   const startsOn = String(season.starts_on);
   const endsOn = String(season.ends_on);
 
+  const [periods] = await db
+    .execute(
+      sql`
+        select count(*)::int as n
+        from (select distinct period from player_ratings
+              where format = ${format}::format
+                and period between ${startsOn}::date and ${endsOn}::date) p
+      `,
+    )
+    .then((r: { rows: Record<string, unknown>[] }) => r.rows);
+
+  if (Number(periods.n) < 2) {
+    console.log(
+      `${year} ${format}: only ${periods.n} rating period(s) loaded — ` +
+        `run ingest:fide-season ${year} first`,
+    );
+    return;
+  }
+
   // --- 1. Membership -------------------------------------------------------
-  // Derived from the games themselves, not from the FIDE lists.
-  //
-  // FIDE publishes only the current month's list, so taking membership from it
-  // makes every player look as though they joined on the day of that snapshot
-  // and nothing in the season scores. A PGN's Elo tags, though, are the
-  // players' ratings *at the time the game was played* — so a player is
-  // admitted the first time they appear in a game rated at or above the
-  // threshold. That works backwards through the whole corpus with no archive.
-  //
-  // Dormant means their most recent appearance in the season is below the
-  // threshold: still in the table, keeping every point, shown de-emphasised.
   await db.execute(sql`
     delete from league_memberships
     where season_year = ${year} and format = ${format}::format
@@ -81,213 +106,147 @@ async function computeSeason(
   await db.execute(sql`
     insert into league_memberships
       (season_year, format, player_id, joined_on, entry_rating, status, dropped_on, peak_rating)
-    with sides as (
-      select white_player_id as player_id, white_elo as elo, played_on, id
-      from games
+    with in_season as (
+      select player_id, period, rating,
+             row_number() over (partition by player_id order by period desc) as recency
+      from player_ratings
       where format = ${format}::format
-        and played_on between ${startsOn}::date and ${endsOn}::date
-        and white_player_id is not null and white_elo is not null
-        and variant is null
-        and format_source is not null
-      union all
-      select black_player_id, black_elo, played_on, id
-      from games
-      where format = ${format}::format
-        and played_on between ${startsOn}::date and ${endsOn}::date
-        and black_player_id is not null and black_elo is not null
-        and variant is null
-        and format_source is not null
-    ),
-    ranked as (
-      select *,
-        row_number() over (partition by player_id order by played_on desc, id desc) as recency
-      from sides
+        and period between ${startsOn}::date and ${endsOn}::date
     ),
     crossed as (
-      select player_id, min(played_on) as joined_on, max(elo) as peak
-      from sides
-      where elo >= ${threshold}
+      select player_id, min(period) as joined_period, max(rating) as peak
+      from in_season
+      where rating >= ${threshold}
       group by player_id
     )
     select
       ${year},
       ${format}::format,
       c.player_id,
-      c.joined_on,
-      entry.elo,
-      case when latest.elo >= ${threshold} then 'active' else 'dormant' end::membership_status,
-      case when latest.elo >= ${threshold} then null else latest.played_on end,
+      c.joined_period,
+      entry.rating,
+      case when latest.rating >= ${threshold} then 'active' else 'dormant' end::membership_status,
+      case when latest.rating >= ${threshold} then null else latest.period end,
       c.peak
     from crossed c
-    join lateral (
-      select elo from sides s
-      where s.player_id = c.player_id and s.played_on = c.joined_on
-      order by s.elo desc limit 1
-    ) entry on true
-    join lateral (
-      select elo, played_on from ranked r
-      where r.player_id = c.player_id and r.recency = 1
-    ) latest on true
+    join in_season entry
+      on entry.player_id = c.player_id and entry.period = c.joined_period
+    join in_season latest
+      on latest.player_id = c.player_id and latest.recency = 1
   `);
 
-  // --- 2. Ledger -----------------------------------------------------------
-  // Rebuilt wholesale: cheap at this scale, and it keeps the ledger honest
-  // when a late rating correction changes an expectation retrospectively.
+  // --- 2. Standings --------------------------------------------------------
+  // Points are the member's rating change from the period they joined to the
+  // end of the season; games played is FIDE's own count over the same span.
   await db.execute(sql`
-    delete from league_ledger where season_year = ${year} and format = ${format}::format
-  `);
-
-  await db.execute(sql`
-    insert into league_ledger
-      (season_year, format, player_id, game_id, played_on,
-       member_rating, opponent_rating, score, expected, points, running_total)
-    with member_games as (
-      select
-        m.player_id,
-        g.id as game_id,
-        g.played_on,
-        -- The PGN's Elo tags are the contemporaneous ratings; the monthly FIDE
-        -- list is the fallback where a tag is missing.
-        coalesce(
-          case when g.white_player_id = m.player_id then g.white_elo else g.black_elo end,
-          asof_member.rating
-        ) as member_rating,
-        coalesce(
-          case when g.white_player_id = m.player_id then g.black_elo else g.white_elo end,
-          asof_opponent.rating
-        ) as opponent_rating,
-        case
-          when g.white_player_id = m.player_id then
-            case g.result when '1-0' then 1.0 when '0-1' then 0.0 else 0.5 end
-          else
-            case g.result when '0-1' then 1.0 when '1-0' then 0.0 else 0.5 end
-        end as score
-      from league_memberships m
-      join games g
-        on g.format = ${format}::format
-       and (g.white_player_id = m.player_id or g.black_player_id = m.player_id)
-       and g.played_on >= m.joined_on
-       and g.played_on <= ${endsOn}::date
-       -- Chess960 and Fischer Random are not in FIDE's three pools.
-       and g.variant is null
-       -- And a game whose format was never structurally determined does not
-       -- score at all. Better a visible gap than a wrong number.
-       and g.format_source is not null
-      left join lateral (
-        select rating from player_ratings pr
-        where pr.player_id = m.player_id
-          and pr.format = ${format}::format
-          and pr.period <= g.played_on
-        order by pr.period desc
-        limit 1
-      ) asof_member on true
-      left join lateral (
-        select rating from player_ratings pr
-        where pr.player_id = case when g.white_player_id = m.player_id
-                                 then g.black_player_id else g.white_player_id end
-          and pr.format = ${format}::format
-          and pr.period <= g.played_on
-        order by pr.period desc
-        limit 1
-      ) asof_opponent on true
-      where m.season_year = ${year} and m.format = ${format}::format
-    ),
-    scored as (
-      select
-        player_id, game_id, played_on, member_rating, opponent_rating, score,
-        1.0 / (1.0 + power(10.0, (opponent_rating - member_rating) / 400.0)) as expected
-      from member_games
-      -- Both ratings must be known, or there is no bar to measure against.
-      where member_rating is not null and opponent_rating is not null
-    ),
-    pointed as (
-      select *, ${k} * (score - expected) as points
-      from scored
-    )
-    select
-      ${year}, ${format}::format, player_id, game_id, played_on,
-      member_rating, opponent_rating, score, expected, points,
-      sum(points) over (
-        partition by player_id order by played_on, game_id
-        rows between unbounded preceding and current row
-      ) as running_total
-    from pointed
-  `);
-
-  // --- 3. Standings --------------------------------------------------------
-  // Drop anyone who no longer has scoring games before rebuilding, or a player
-  // excluded by a later correction keeps a stale row and an inflated rank.
-  await db.execute(sql`
-    delete from league_standings st
-    where st.season_year = ${year}
-      and st.format = ${format}::format
-      and not exists (
-        select 1 from league_ledger l
-        where l.season_year = st.season_year
-          and l.format = st.format
-          and l.player_id = st.player_id
-      )
+    delete from league_standings
+    where season_year = ${year} and format = ${format}::format
   `);
 
   await db.execute(sql`
     insert into league_standings
       (season_year, format, player_id, points, points_per_game, games,
-       wins, draws, losses, rank, previous_rank, title_eligible, computed_at)
-    with totals as (
+       wins, draws, losses, rank, previous_rank, title_eligible,
+       live_points, live_games, computed_at)
+    with member_periods as (
+      select m.player_id, r.period, r.rating, r.games
+      from league_memberships m
+      join player_ratings r
+        on r.player_id = m.player_id
+       and r.format = ${format}::format
+       and r.period >= m.joined_on
+       and r.period <= ${endsOn}::date
+      where m.season_year = ${year} and m.format = ${format}::format
+    ),
+    bounds as (
+      select player_id,
+             min(period) as first_period,
+             max(period) as last_period,
+             -- FIDE's games count for a period covers the month before it, so
+             -- the joining period's own games predate membership.
+             sum(games) filter (where period > (select min(period) from member_periods mp2
+                                                where mp2.player_id = member_periods.player_id))::int as games
+      from member_periods
+      group by player_id
+    ),
+    totals as (
       select
-        player_id,
-        sum(points) as net,
-        count(*) as games,
-        count(*) filter (where score = 1.0) as wins,
-        count(*) filter (where score = 0.5) as draws,
-        count(*) filter (where score = 0.0) as losses
+        b.player_id,
+        (last_r.rating - first_r.rating)::float8 as net,
+        coalesce(b.games, 0) as games
+      from bounds b
+      join member_periods first_r
+        on first_r.player_id = b.player_id and first_r.period = b.first_period
+      join member_periods last_r
+        on last_r.player_id = b.player_id and last_r.period = b.last_period
+      -- A player who played no rated game did not have a season. Retired
+      -- names sit above the threshold on frozen ratings indefinitely, and
+      -- listing them mid-table at exactly zero says nothing about the year.
+      where coalesce(b.games, 0) > 0
+    ),
+    observed as (
+      select player_id,
+             count(*) filter (where score = 1.0)::int as wins,
+             count(*) filter (where score = 0.5)::int as draws,
+             count(*) filter (where score = 0.0)::int as losses
       from league_ledger
       where season_year = ${year} and format = ${format}::format
+      group by player_id
+    ),
+    -- Games played after the newest published list: the live tail.
+    live as (
+      select player_id,
+             sum(points)::float8 as points,
+             count(*)::int as games
+      from league_ledger
+      where season_year = ${year} and format = ${format}::format
+        and played_on >= (
+          select max(period) from player_ratings where format = ${format}::format
+        )
       group by player_id
     )
     select
       ${year}, ${format}::format, t.player_id,
-      ${startingPoints} + t.net,
-      t.net / t.games,
-      t.games, t.wins, t.draws, t.losses,
-      rank() over (order by t.net desc),
-      existing.rank,
-      t.games >= ${titleMinGames},
+      ${startingPoints} + t.net + coalesce(l.points, 0),
+      case
+        when (t.games + coalesce(l.games, 0)) > 0
+        then (t.net + coalesce(l.points, 0)) / (t.games + coalesce(l.games, 0))
+        else 0
+      end,
+      t.games + coalesce(l.games, 0),
+      coalesce(o.wins, 0), coalesce(o.draws, 0), coalesce(o.losses, 0),
+      rank() over (order by t.net + coalesce(l.points, 0) desc),
+      null,
+      (t.games + coalesce(l.games, 0)) >= ${titleMinGames},
+      coalesce(l.points, 0),
+      coalesce(l.games, 0),
       now()
     from totals t
-    left join league_standings existing
-      on existing.season_year = ${year}
-     and existing.format = ${format}::format
-     and existing.player_id = t.player_id
-    on conflict (season_year, format, player_id) do update
-      set points = excluded.points,
-          points_per_game = excluded.points_per_game,
-          games = excluded.games,
-          wins = excluded.wins,
-          draws = excluded.draws,
-          losses = excluded.losses,
-          previous_rank = league_standings.rank,
-          rank = excluded.rank,
-          title_eligible = excluded.title_eligible,
-          computed_at = now()
+    left join observed o on o.player_id = t.player_id
+    left join live l on l.player_id = t.player_id
   `);
 
-  const [counts] = await db.execute(sql`
-    select
-      (select count(*) from league_memberships
-        where season_year = ${year} and format = ${format}::format) as members,
-      (select count(*) from league_memberships
-        where season_year = ${year} and format = ${format}::format
-          and status = 'dormant') as dormant,
-      (select count(*) from league_ledger
-        where season_year = ${year} and format = ${format}::format) as ledger,
-      (select count(*) from league_standings
-        where season_year = ${year} and format = ${format}::format) as standings
-  `).then((r: { rows: Record<string, unknown>[] }) => r.rows);
+  const [counts] = await db
+    .execute(
+      sql`
+        select
+          (select count(*) from league_memberships
+            where season_year = ${year} and format = ${format}::format) as members,
+          (select count(*) from league_memberships
+            where season_year = ${year} and format = ${format}::format
+              and status = 'dormant') as dormant,
+          (select count(*) from league_standings
+            where season_year = ${year} and format = ${format}::format
+              and title_eligible) as in_race,
+          (select coalesce(sum(games), 0) from league_standings
+            where season_year = ${year} and format = ${format}::format) as games
+      `,
+    )
+    .then((r: { rows: Record<string, unknown>[] }) => r.rows);
 
   console.log(
     `${year} ${format}: ${counts.members} members (${counts.dormant} dormant), ` +
-      `${counts.ledger} scoring games, ${counts.standings} in the table`,
+      `${counts.games} FIDE-rated games, ${counts.in_race} in the title race`,
   );
 }
 

@@ -26,7 +26,10 @@
     "reclassify": "bun run scripts/db/reclassify.ts",
     "watchlist:build": "bun run scripts/db/build-watchlist.ts",
     "mark:armageddon": "bun run scripts/db/mark-armageddon.ts",
-    "db:sync-remote": "bash scripts/db/sync-to-remote.sh"
+    "db:sync-remote": "bash scripts/db/sync-to-remote.sh",
+    "coverage": "bun run scripts/db/coverage.ts",
+    "ingest:fide-season": "bash scripts/ingest/fide-season.sh",
+    "compute:ledger": "bun run scripts/db/compute-ledger.ts"
   },
   "dependencies": {
     "@base-ui/react": "^1.9.0",

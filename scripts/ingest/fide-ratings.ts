@@ -23,13 +23,38 @@ import { connect } from "@/db/connect";
 import { ingestRuns, players } from "@/db/schema";
 import { normaliseName } from "@/lib/ingest/parse";
 
-const FORMAT_FILES = {
-  classical: "standard_rating_list_xml.zip",
-  rapid: "rapid_rating_list_xml.zip",
-  blitz: "blitz_rating_list_xml.zip",
+const FORMAT_SLUGS = {
+  classical: "standard",
+  rapid: "rapid",
+  blitz: "blitz",
 } as const;
 
-type Format = keyof typeof FORMAT_FILES;
+const MONTHS = [
+  "jan", "feb", "mar", "apr", "may", "jun",
+  "jul", "aug", "sep", "oct", "nov", "dec",
+] as const;
+
+/**
+ * FIDE publishes every past monthly list, not just the current one.
+ *
+ *   current   https://ratings.fide.com/download/standard_rating_list_xml.zip
+ *   archive   https://ratings.fide.com/download/standard_jan26frl_xml.zip
+ *
+ * The archive is what makes a season computable without reading a single
+ * game: a player's rating change across a period is, by definition,
+ * K x sum(score - expected) against their real rating — which is exactly what
+ * the Legends League scores. Twelve downloads describe a year completely,
+ * where crawling the games that produced it never can.
+ */
+function listUrl(format: Format, period: string): string {
+  const [year, month] = period.split("-");
+  const slug = FORMAT_SLUGS[format];
+  const mon = MONTHS[Number.parseInt(month, 10) - 1];
+  const yy = year.slice(2);
+  return `https://ratings.fide.com/download/${slug}_${mon}${yy}frl_xml.zip`;
+}
+
+type Format = keyof typeof FORMAT_SLUGS;
 
 const BATCH = 2_000;
 
@@ -107,8 +132,8 @@ async function ingestFormat(
   format: Format,
   period: string,
 ): Promise<{ seen: number; rated: number }> {
-  const url = `https://ratings.fide.com/download/${FORMAT_FILES[format]}`;
-  process.stdout.write(`${format}: downloading ${url}\n`);
+  const url = listUrl(format, period.slice(0, 7));
+  process.stdout.write(`${format} ${period.slice(0, 7)}: downloading\n`);
 
   const response = await fetch(url);
   if (!response.ok) throw new Error(`FIDE returned ${response.status} for ${url}`);
@@ -116,7 +141,7 @@ async function ingestFormat(
   const zipped = new Uint8Array(await response.arrayBuffer());
   const entries = unzipSync(zipped);
   const xmlName = Object.keys(entries).find((n) => n.endsWith(".xml"));
-  if (!xmlName) throw new Error(`No XML inside ${FORMAT_FILES[format]}`);
+  if (!xmlName) throw new Error(`No XML inside ${url}`);
 
   const xml = new TextDecoder().decode(entries[xmlName]);
   process.stdout.write(`${format}: parsing ${(xml.length / 1e6).toFixed(0)} MB\n`);
@@ -221,7 +246,7 @@ async function main() {
     else if (argv[i] === "--format") only = argv[(i += 1)] as Format;
   }
 
-  const formats = (only ? [only] : Object.keys(FORMAT_FILES)) as Format[];
+  const formats = (only ? [only] : Object.keys(FORMAT_SLUGS)) as Format[];
   const { db, pool } = connect();
 
   const [run] = await db
