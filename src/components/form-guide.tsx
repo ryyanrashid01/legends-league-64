@@ -1,7 +1,13 @@
 /**
- * The last five results, most recent first — a squares motif again, now
- * carrying data. Colour alone never conveys the result: each square has a
- * letter, and the whole run has a text label for assistive technology.
+ * The last five results, oldest on the left.
+ *
+ * Read horizontally a run of results is a timeline, so time runs the way
+ * reading does — the rightmost square is the latest game. League tables
+ * everywhere do this; the vertical ledger goes the other way, newest first,
+ * because a list is not a timeline.
+ *
+ * Colour alone never conveys the result: each square carries a letter, and the
+ * run has a text label for assistive technology.
  */
 function token(score: number): string {
   if (score === 1) return "var(--win)";
@@ -14,15 +20,17 @@ export function FormGuide({ form }: { form: number[] }) {
     return <span className="label text-faint">—</span>;
   }
 
+  // Stored newest first; shown oldest first.
+  const ordered = [...form].reverse();
   const describe = (s: number) => (s === 1 ? "win" : s === 0 ? "loss" : "draw");
 
   return (
     <span
       className="inline-flex gap-px"
       role="img"
-      aria-label={`Recent form, most recent first: ${form.map(describe).join(", ")}`}
+      aria-label={`Recent form, oldest first: ${ordered.map(describe).join(", ")}`}
     >
-      {form.map((score, i) => (
+      {ordered.map((score, i) => (
         <span
           key={i}
           aria-hidden="true"

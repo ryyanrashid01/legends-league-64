@@ -123,7 +123,7 @@ export function LeagueTable({
             })}
             <ColumnHead
               className="hidden pl-4 lg:table-cell"
-              hint="The last five games of this season only, most recent first. It does not run past the season you are looking at."
+              hint="The last five games of this season only, oldest on the left. It does not run past the season you are looking at."
             >
               Form
             </ColumnHead>

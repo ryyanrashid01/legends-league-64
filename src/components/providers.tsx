@@ -1,7 +1,9 @@
 "use client";
 
 import { ThemeProvider } from "next-themes";
-import type { ReactNode } from "react";
+import { Suspense, type ReactNode } from "react";
+
+import { NavigationProgress } from "./navigation-progress";
 
 /**
  * Dark is the design, not a preference: enableSystem would hand a light-mode
@@ -11,6 +13,10 @@ import type { ReactNode } from "react";
 export function Providers({ children }: { children: ReactNode }) {
   return (
     <ThemeProvider attribute="class" defaultTheme="dark" enableSystem={false}>
+      {/* useSearchParams needs a boundary; the bar is not worth blocking on. */}
+      <Suspense fallback={null}>
+        <NavigationProgress />
+      </Suspense>
       {children}
     </ThemeProvider>
   );
