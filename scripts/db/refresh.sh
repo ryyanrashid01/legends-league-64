@@ -16,7 +16,7 @@ ARGS=("$@")
 echo "1/5 linking games to players"
 bun run scripts/db/resolve-players.ts | tail -1
 
-echo "2/5 marking Armageddon games by their clocks"
+echo "2/5 flagging Armageddon games and forfeits"
 bun run scripts/db/mark-armageddon.ts | tail -2
 
 echo "3/5 league membership and standings (FIDE rating lists)"

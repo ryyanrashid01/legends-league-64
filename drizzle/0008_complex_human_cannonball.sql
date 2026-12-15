@@ -1,0 +1,1 @@
+ALTER TABLE "games" ADD COLUMN "unplayed" boolean DEFAULT false NOT NULL;

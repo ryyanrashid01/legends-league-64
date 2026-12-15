@@ -185,13 +185,15 @@ async function computeSeason(
       where coalesce(b.games, 0) > 0
     ),
     observed as (
-      select player_id,
-             count(*) filter (where score = 1.0)::int as wins,
-             count(*) filter (where score = 0.5)::int as draws,
-             count(*) filter (where score = 0.0)::int as losses
-      from league_ledger
-      where season_year = ${year} and format = ${format}::format
-      group by player_id
+      -- Forfeits are excluded: nobody won or lost a game nobody played.
+      select l.player_id,
+             count(*) filter (where l.score = 1.0)::int as wins,
+             count(*) filter (where l.score = 0.5)::int as draws,
+             count(*) filter (where l.score = 0.0)::int as losses
+      from league_ledger l
+      join games g on g.id = l.game_id and not g.unplayed
+      where l.season_year = ${year} and l.format = ${format}::format
+      group by l.player_id
     ),
     -- The most recent published period, for momentum. Complete by
     -- construction, unlike anything derived from the games we hold.

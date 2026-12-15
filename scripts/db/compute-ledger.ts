@@ -10,6 +10,12 @@
  * rating lists cannot: which game produced which points, the form guide, the
  * opponents, and the sample the performance ratings are fitted on.
  *
+ * Forfeits are kept and scored at zero. A player who did not appear did not
+ * lose a game, and FIDE does not rate the result, so taking points off them
+ * would be wrong — but dropping the row silently would leave a reader hunting
+ * for a game they know happened. The expectation is still shown, so the row
+ * explains itself.
+ *
  * Every row is auditable — the expectation each game was scored against is
  * stored alongside it — and the running total is the league points a reader
  * can see explained. Where coverage is thin that total will fall short of the
@@ -68,7 +74,8 @@ for (const format of formats) {
             case g.result when '1-0' then 1.0 when '0-1' then 0.0 else 0.5 end
           else
             case g.result when '0-1' then 1.0 when '1-0' then 0.0 else 0.5 end
-        end as score
+        end as score,
+        g.unplayed
       from league_memberships m
       join games g
         on g.format = ${format}::format
@@ -83,12 +90,16 @@ for (const format of formats) {
     ),
     scored as (
       select player_id, game_id, played_on, member_rating, opponent_rating, score,
+             unplayed,
              1.0 / (1.0 + power(10.0, (opponent_rating - member_rating) / 400.0)) as expected
       from member_games
       where member_rating is not null and opponent_rating is not null
     ),
     pointed as (
-      select *, ${k} * (score - expected) as points from scored
+      -- A forfeit carries its expectation for context but moves nothing.
+      select *,
+             case when unplayed then 0.0 else ${k} * (score - expected) end as points
+      from scored
     )
     select
       ${year}, ${format}::format, player_id, game_id, played_on,

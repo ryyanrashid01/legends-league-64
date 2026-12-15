@@ -5,6 +5,7 @@ import {
   extractFideId,
   detectVariant,
   isArmageddon,
+  isUnplayed,
   isPlausibleGameDate,
   normaliseName,
   normaliseResult,
@@ -52,6 +53,8 @@ export interface PreparedGame {
   /** Null when no structural field determined it. Such games never score. */
   format: Format | null;
   formatSource: string | null;
+  /** True when no moves were played: a forfeit, which FIDE does not rate. */
+  unplayed: boolean;
   timeControl: string | null;
   variant: string | null;
   whiteName: string;
@@ -135,6 +138,7 @@ export function prepareGame(raw: RawGame): PrepareOutcome {
       // Armageddon first: it is decided by the game's own clocks, which is
       // the only signal that survives an organiser copying the wrong time
       // control onto the round.
+      unplayed: isUnplayed(raw.pgn),
       variant: isArmageddon(raw.pgn)
         ? "armageddon"
         : detectVariant(raw.event),

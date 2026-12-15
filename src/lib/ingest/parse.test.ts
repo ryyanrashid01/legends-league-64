@@ -8,6 +8,7 @@ import {
   extractFideId,
   normaliseName,
   isArmageddon,
+  isUnplayed,
   isPlausibleGameDate,
   startingClocks,
   normaliseResult,
@@ -370,5 +371,29 @@ describe("isArmageddon", () => {
     expect(isArmageddon(null)).toBe(false);
     expect(isArmageddon("1. e4 c5 2. Nf3")).toBe(false);
     expect(startingClocks(null)).toEqual({ white: null, black: null });
+  });
+});
+
+describe("isUnplayed", () => {
+  it("catches a forfeit, which is a result with no moves", () => {
+    // Real movetext from a Total Chess round: the bare result token.
+    expect(isUnplayed("0-1")).toBe(true);
+    expect(isUnplayed("1-0")).toBe(true);
+    expect(isUnplayed("  1/2-1/2  ")).toBe(true);
+  });
+
+  it("leaves a played game alone, however short", () => {
+    expect(isUnplayed("1. e4 c5 2. Nf3 1-0")).toBe(false);
+    expect(isUnplayed("1. e4 { [%clk 0:03:01] } 1... c5 0-1")).toBe(false);
+  });
+
+  it("does not judge a game whose movetext we never stored", () => {
+    // The historical backfill omits movetext to keep the download small.
+    expect(isUnplayed(null)).toBe(false);
+    expect(isUnplayed(undefined)).toBe(false);
+  });
+
+  it("treats an empty movetext as unplayed", () => {
+    expect(isUnplayed("")).toBe(true);
   });
 });

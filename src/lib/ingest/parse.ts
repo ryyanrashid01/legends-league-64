@@ -259,6 +259,30 @@ export function isArmageddon(movetext: string | null | undefined): boolean {
 }
 
 /**
+ * Whether a game was never actually played.
+ *
+ * A forfeit — one player not appearing — is recorded with a result and no
+ * moves at all: the movetext is the bare result token. FIDE does not rate
+ * such a game, so neither should the ledger. Scored as an ordinary loss it
+ * costs a player real points for an absence, and it also pulls the ledger away
+ * from the rating lists the standings are built on.
+ *
+ * Losing on time is a different thing: moves were played, and it is rated.
+ * That is why this tests for the absence of moves rather than reading a
+ * Termination tag, which conflates the two.
+ *
+ * A game with no movetext at all cannot be judged — the historical backfill
+ * omits it to keep the download small — so those are left alone.
+ */
+export function isUnplayed(movetext: string | null | undefined): boolean {
+  if (movetext === null || movetext === undefined) return false;
+  const withoutResult = movetext
+    .replace(/1-0|0-1|1\/2-1\/2|\*/g, " ")
+    .trim();
+  return withoutResult === "";
+}
+
+/**
  * Detect a non-standard variant from the event name.
  *
  * Broadcast PGN usually carries `Variant "Standard"` even for Chess960 events,

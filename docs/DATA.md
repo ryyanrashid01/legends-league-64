@@ -86,6 +86,15 @@ date centuries out silently poisons every season window it lands in, so
 `standard_rating_list_xml.zip`, not `standard_rating_list_xml.xml.zip`. The old
 form 404s.
 
+**8. A forfeit is a result with no moves.** When a player does not appear, the
+game is recorded with a result and a movetext of nothing but the result token.
+FIDE does not rate it, and scoring it as an ordinary loss costs a player real
+points for an absence — Carlsen lost 8.42 points to a game he never sat down
+for. The test is the absence of moves, not the `Termination` tag, because
+losing on time is also a "forfeit" by that tag and *is* rated. Such games are
+kept and scored at zero rather than dropped, so a reader looking for a game
+they know happened can find it with an explanation attached.
+
 ## Coverage, and being honest about it
 
 FIDE's lists carry its own count of games played per player per period. Diffing

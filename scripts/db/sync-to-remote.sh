@@ -83,8 +83,8 @@ copy player_ratings \
 
 # Movetext is dropped: no query selects it, and it is most of the bytes.
 copy games \
-  "id,source,source_ref,external_key,event,site,played_on,round,format,format_source,time_control,variant,white_player_id,black_player_id,white_name,black_name,white_fide_id,black_fide_id,white_elo,black_elo,white_title,black_title,result,eco,ply_count" \
-  "select id,source,source_ref,external_key,event,site,played_on,round,format,format_source,time_control,variant,white_player_id,black_player_id,white_name,black_name,white_fide_id,black_fide_id,white_elo,black_elo,white_title,black_title,result,eco,ply_count
+  "id,source,source_ref,external_key,event,site,played_on,round,format,format_source,time_control,variant,white_player_id,black_player_id,white_name,black_name,white_fide_id,black_fide_id,white_elo,black_elo,white_title,black_title,result,eco,ply_count,unplayed" \
+  "select id,source,source_ref,external_key,event,site,played_on,round,format,format_source,time_control,variant,white_player_id,black_player_id,white_name,black_name,white_fide_id,black_fide_id,white_elo,black_elo,white_title,black_title,result,eco,ply_count,unplayed
    from games where id in ($LEDGER_GAMES)"
 
 copy league_memberships \

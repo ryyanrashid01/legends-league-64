@@ -138,7 +138,7 @@ export async function getEliteTable(
         l.played_on,
         l.id
       from league_ledger l
-      join games g on g.id = l.game_id
+      join games g on g.id = l.game_id and not g.unplayed
       join league_memberships opponent
         on opponent.season_year = l.season_year
        and opponent.format = l.format
@@ -324,6 +324,8 @@ export interface LedgerEntry {
   points: number;
   runningTotal: number;
   event: string | null;
+  /** No moves were played: a forfeit, scored at zero. */
+  unplayed: boolean;
 }
 
 /** Every scoring game of a season, so any figure can be traced to one game. */
@@ -344,7 +346,8 @@ export async function getPlayerLedger(
       l.expected::float8,
       l.points::float8,
       l.running_total::float8 as "runningTotal",
-      g.event
+      g.event,
+      g.unplayed
     from league_ledger l
     join games g on g.id = l.game_id
     left join players opp on opp.id = case

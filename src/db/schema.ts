@@ -155,6 +155,11 @@ export const games = pgTable(
     whiteTitle: text("white_title"),
     blackTitle: text("black_title"),
 
+    /**
+     * True when the game has a result but no moves — a forfeit. FIDE does not
+     * rate those, so they are stored and excluded rather than scored.
+     */
+    unplayed: boolean("unplayed").notNull().default(false),
     result: resultEnum("result").notNull(),
     eco: text("eco"),
     plyCount: integer("ply_count"),

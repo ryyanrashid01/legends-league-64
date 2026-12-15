@@ -11,7 +11,7 @@
 import { and, eq, isNotNull, isNull, or, sql } from "drizzle-orm";
 import { connect } from "@/db/connect";
 import { games } from "@/db/schema";
-import { isArmageddon } from "@/lib/ingest/parse";
+import { isArmageddon, isUnplayed } from "@/lib/ingest/parse";
 
 const { db, pool } = connect();
 
@@ -62,6 +62,27 @@ for (let i = 0; i < hits.length; i += CHUNK) {
     )})
   `);
 }
+
+// Forfeits: a result with no moves. FIDE does not rate them, so they are
+// flagged here and scored at zero rather than counted as losses.
+const movetexts = await db
+  .select({ id: games.id, pgn: games.pgn, unplayed: games.unplayed })
+  .from(games)
+  .where(isNotNull(games.pgn));
+
+const forfeits = movetexts.filter((g) => isUnplayed(g.pgn) !== g.unplayed);
+for (let i = 0; i < forfeits.length; i += 500) {
+  const slice = forfeits.slice(i, i + 500);
+  await db.execute(sql`
+    update games set unplayed = v.flag::boolean
+    from (values ${sql.join(
+      slice.map((g) => sql`(${g.id}, ${isUnplayed(g.pgn)})`),
+      sql`, `,
+    )}) as v(id, flag)
+    where games.id = v.id::int
+  `);
+}
+console.log(`${forfeits.length} games re-flagged as played/unplayed`);
 
 const { rows } = (await db.execute(sql`
   select coalesce(variant, 'standard') as variant, count(*)::int as n

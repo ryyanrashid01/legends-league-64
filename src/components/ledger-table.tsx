@@ -1,5 +1,6 @@
 "use client";
 
+import { CircleSlash } from "lucide-react";
 import Link from "next/link";
 import { useEffect, useRef, useState } from "react";
 import type { LedgerEntry } from "@/lib/queries";
@@ -172,9 +173,28 @@ export function LedgerTable({
               </td>
               <td
                 className="num py-2 pl-4 text-right text-xs"
-                style={{ color: entry.points >= 0 ? "var(--win)" : "var(--loss)" }}
+                style={{
+                  color: entry.unplayed
+                    ? "var(--faint)"
+                    : entry.points >= 0
+                      ? "var(--win)"
+                      : "var(--loss)",
+                }}
+                // The whole cell carries the note, not just the icon: a
+                // twelve-pixel hover target is a note nobody finds.
+                title={
+                  entry.unplayed
+                    ? "Forfeit — no moves were played. FIDE does not rate a game nobody turned up to, so it moves no points either way. The expectation is shown for context."
+                    : undefined
+                }
               >
-                {signed(entry.points)}
+                <span className="inline-flex items-center justify-end gap-1">
+                  {entry.unplayed && (
+                    <CircleSlash className="size-3 text-faint" aria-hidden="true" />
+                  )}
+                  {signed(entry.points)}
+                  {entry.unplayed && <span className="sr-only">forfeit</span>}
+                </span>
               </td>
               <td className="num hidden py-2 pl-4 text-right text-xs md:table-cell">
                 {(2700 + entry.runningTotal).toFixed(1)}
