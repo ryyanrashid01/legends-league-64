@@ -2,21 +2,25 @@
  * FIDE federation codes to country names and flags.
  *
  * FIDE uses IOC-style three-letter codes, which are not ISO 3166-1 alpha-2, so
- * a flag emoji cannot be derived from them directly — GER is DE, SUI is CH,
- * NED is NL. This table carries the alpha-2 for each, and the flag is built
- * from it as a regional-indicator pair.
+ * a flag cannot be derived from them directly — GER is DE, SUI is CH, NED is
+ * NL. This table carries the alpha-2 for each.
  *
- * Three codes have no country: FID is the FIDE flag (players competing under
- * no federation), and the home nations of the United Kingdom have their own
- * subdivision flags rather than alpha-2 codes.
+ * Flags are SVG files rather than emoji. Windows ships no flag glyphs at all,
+ * so a regional-indicator pair renders as two plain letters there and every
+ * flag on the site read as "NO" or "USA". An image renders the same on every
+ * platform, and takes on no operating system's house style.
+ *
+ * Some codes have no country: FID is the FIDE flag, for players competing
+ * under no federation, and the home nations of the United Kingdom have their
+ * own subdivision flags rather than alpha-2 codes.
  */
 
 interface Federation {
   name: string;
   /** ISO 3166-1 alpha-2, or null where no country flag applies. */
   iso2: string | null;
-  /** For flags that are not a regional-indicator pair. */
-  emoji?: string;
+  /** Asset name for flags that are not a country, e.g. "gb-eng". */
+  asset?: string;
 }
 
 const FEDERATIONS: Record<string, Federation> = {
@@ -54,13 +58,13 @@ const FEDERATIONS: Record<string, Federation> = {
   DOM: { name: "Dominican Republic", iso2: "DO" },
   ECU: { name: "Ecuador", iso2: "EC" },
   EGY: { name: "Egypt", iso2: "EG" },
-  ENG: { name: "England", iso2: null, emoji: "\u{1F3F4}\u{E0067}\u{E0062}\u{E0065}\u{E006E}\u{E0067}\u{E007F}" },
+  ENG: { name: "England", iso2: null, asset: "gb-eng" },
   ESA: { name: "El Salvador", iso2: "SV" },
   ESP: { name: "Spain", iso2: "ES" },
   EST: { name: "Estonia", iso2: "EE" },
   ETH: { name: "Ethiopia", iso2: "ET" },
   FAI: { name: "Faroe Islands", iso2: "FO" },
-  FID: { name: "FIDE (no federation)", iso2: null, emoji: "\u{1F3F3}\u{FE0F}" },
+  FID: { name: "FIDE (no federation)", iso2: null },
   FIN: { name: "Finland", iso2: "FI" },
   FRA: { name: "France", iso2: "FR" },
   GCI: { name: "Guernsey", iso2: "GG" },
@@ -132,7 +136,7 @@ const FEDERATIONS: Record<string, Federation> = {
   ROU: { name: "Romania", iso2: "RO" },
   RSA: { name: "South Africa", iso2: "ZA" },
   RUS: { name: "Russia", iso2: "RU" },
-  SCO: { name: "Scotland", iso2: null, emoji: "\u{1F3F4}\u{E0067}\u{E0062}\u{E0073}\u{E0063}\u{E0074}\u{E007F}" },
+  SCO: { name: "Scotland", iso2: null, asset: "gb-sct" },
   SEN: { name: "Senegal", iso2: "SN" },
   SGP: { name: "Singapore", iso2: "SG" },
   SLO: { name: "Slovenia", iso2: "SI" },
@@ -158,21 +162,14 @@ const FEDERATIONS: Record<string, Federation> = {
   UZB: { name: "Uzbekistan", iso2: "UZ" },
   VEN: { name: "Venezuela", iso2: "VE" },
   VIE: { name: "Vietnam", iso2: "VN" },
-  WLS: { name: "Wales", iso2: null, emoji: "\u{1F3F4}\u{E0067}\u{E0062}\u{E0077}\u{E006C}\u{E0073}\u{E007F}" },
+  WLS: { name: "Wales", iso2: null, asset: "gb-wls" },
   YEM: { name: "Yemen", iso2: "YE" },
   ZAM: { name: "Zambia", iso2: "ZM" },
   ZIM: { name: "Zimbabwe", iso2: "ZW" },
 };
 
-/** Regional indicator symbols: 'US' becomes the two letters at U+1F1E6 + offset. */
-function flagFromIso2(iso2: string): string {
-  return String.fromCodePoint(
-    ...[...iso2.toUpperCase()].map((c) => 0x1f1e6 + c.charCodeAt(0) - 65),
-  );
-}
-
 export interface FederationDisplay {
-  /** The flag, or null when the code is unknown. */
+  /** Path to the flag SVG, or null when there is no flag to show. */
   flag: string | null;
   /** The country name, falling back to the raw code. */
   name: string;
@@ -191,8 +188,9 @@ export function federation(code: string | null | undefined): FederationDisplay |
     return { flag: null, name: key, code: key };
   }
 
+  const asset = entry.asset ?? entry.iso2?.toLowerCase() ?? null;
   return {
-    flag: entry.emoji ?? (entry.iso2 ? flagFromIso2(entry.iso2) : null),
+    flag: asset ? `/flags/${asset}.svg` : null,
     name: entry.name,
     code: key,
   };

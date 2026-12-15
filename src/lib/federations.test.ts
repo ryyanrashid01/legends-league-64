@@ -4,22 +4,22 @@ import { federation } from "./federations";
 describe("federation", () => {
   it("maps FIDE's IOC-style codes, which are not ISO alpha-2", () => {
     // The whole reason this table exists: GER is DE, NED is NL, SUI is CH.
-    expect(federation("GER")?.flag).toBe("🇩🇪");
-    expect(federation("NED")?.flag).toBe("🇳🇱");
-    expect(federation("SUI")?.flag).toBe("🇨🇭");
+    expect(federation("GER")?.flag).toBe("/flags/de.svg");
+    expect(federation("NED")?.flag).toBe("/flags/nl.svg");
+    expect(federation("SUI")?.flag).toBe("/flags/ch.svg");
     expect(federation("IRI")?.name).toBe("Iran");
   });
 
   it("handles the straightforward ones", () => {
-    expect(federation("USA")?.flag).toBe("🇺🇸");
-    expect(federation("IND")?.flag).toBe("🇮🇳");
+    expect(federation("USA")?.flag).toBe("/flags/us.svg");
+    expect(federation("IND")?.flag).toBe("/flags/in.svg");
     expect(federation("UZB")?.name).toBe("Uzbekistan");
   });
 
-  it("uses subdivision flags for the UK home nations", () => {
-    expect(federation("ENG")?.flag).toBe("🏴󠁧󠁢󠁥󠁮󠁧󠁿");
-    expect(federation("SCO")?.flag).toBe("🏴󠁧󠁢󠁳󠁣󠁴󠁿");
-    expect(federation("WLS")?.flag).toBe("🏴󠁧󠁢󠁷󠁬󠁳󠁿");
+  it("uses subdivision assets for the UK home nations", () => {
+    expect(federation("ENG")?.flag).toBe("/flags/gb-eng.svg");
+    expect(federation("SCO")?.flag).toBe("/flags/gb-sct.svg");
+    expect(federation("WLS")?.flag).toBe("/flags/gb-wls.svg");
   });
 
   it("gives players under no federation a neutral flag", () => {
