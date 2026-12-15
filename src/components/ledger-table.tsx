@@ -4,6 +4,7 @@ import { CircleSlash } from "lucide-react";
 import Link from "next/link";
 import { useEffect, useRef, useState } from "react";
 import type { LedgerEntry } from "@/lib/queries";
+import type { Opponent } from "./opponent-toggle";
 
 function signed(n: number): string {
   return `${n >= 0 ? "+" : "−"}${Math.abs(n).toFixed(2)}`;
@@ -24,16 +25,23 @@ const PAGE = 25;
  * Newest first because the running total then reads downward from where the
  * player actually stands, rather than making you scroll to the bottom to find
  * out.
+ *
+ * Mount this with a key tied to the opponent filter. Switching filters should
+ * start the reader at the top of the new list, and remounting is a cleaner way
+ * to get that than resetting state from an effect.
  */
 export function LedgerTable({
   rows,
   year,
   format,
   ratedGames,
+  opponent = "all",
 }: {
   rows: LedgerEntry[];
   year: number;
   format: string;
+  /** Narrow the ledger to games against other league members. */
+  opponent?: Opponent;
   /**
    * FIDE's own count of rated games this season. The ledger is built from
    * broadcast relays and will usually hold fewer, so the two are shown
@@ -41,29 +49,37 @@ export function LedgerTable({
    */
   ratedGames: number;
 }) {
-  const [shown, setShown] = useState(Math.min(PAGE, rows.length));
+  const filtered =
+    opponent === "league" ? rows.filter((r) => r.opponentIsMember) : rows;
+
+  const [shown, setShown] = useState(Math.min(PAGE, filtered.length));
   const sentinel = useRef<HTMLTableRowElement | null>(null);
 
   useEffect(() => {
     const node = sentinel.current;
-    if (!node || shown >= rows.length) return;
+    if (!node || shown >= filtered.length) return;
 
     const observer = new IntersectionObserver(
       (entries) => {
         if (entries[0]?.isIntersecting) {
-          setShown((n) => Math.min(n + PAGE, rows.length));
+          setShown((n) => Math.min(n + PAGE, filtered.length));
         }
       },
       { rootMargin: "200px" },
     );
     observer.observe(node);
     return () => observer.disconnect();
-  }, [shown, rows.length]);
+  }, [shown, filtered.length]);
 
-  if (rows.length === 0) {
+
+  if (filtered.length === 0) {
     return (
       <div className="mt-5 border border-border p-6 text-sm text-muted-foreground">
-        {ratedGames > 0 ? (
+        {opponent === "league" ? (
+          <p className="max-w-xl leading-relaxed">
+            No games against other league members recorded in this season.
+          </p>
+        ) : ratedGames > 0 ? (
           <p className="max-w-xl leading-relaxed">
             FIDE counted{" "}
             <span className="num text-foreground">{ratedGames}</span> rated{" "}
@@ -86,7 +102,7 @@ export function LedgerTable({
     );
   }
 
-  const visible = rows.slice(0, shown);
+  const visible = filtered.slice(0, shown);
 
   return (
     <div className="mt-5 overflow-x-auto">
@@ -201,11 +217,11 @@ export function LedgerTable({
               </td>
             </tr>
           ))}
-          {shown < rows.length && (
+          {shown < filtered.length && (
             <tr ref={sentinel}>
               <td colSpan={7} className="py-4 text-center">
                 <span className="label text-[10px]">
-                  loading {rows.length - shown} more…
+                  loading {filtered.length - shown} more…
                 </span>
               </td>
             </tr>
@@ -215,8 +231,16 @@ export function LedgerTable({
 
       <p className="mt-3 text-[11px] text-muted-foreground">
         Showing <span className="num">{visible.length}</span> of{" "}
-        <span className="num">{rows.length}</span> games we hold a record of.
-        {ratedGames > rows.length && (
+        <span className="num">{filtered.length}</span>{" "}
+        {opponent === "league"
+          ? "games against other members"
+          : "games we hold a record of"}
+        .{" "}
+        <span className="num">
+          {signed(filtered.reduce((sum, r) => sum + r.points, 0))}
+        </span>{" "}
+        points across them.
+        {opponent === "all" && ratedGames > rows.length && (
           <>
             {" "}
             FIDE counted{" "}

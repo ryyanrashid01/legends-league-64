@@ -5,6 +5,7 @@ import { Flag } from "@/components/flag";
 import { SiteHeader } from "@/components/site-header";
 import { SiteFooter } from "@/components/site-footer";
 import { LedgerTable } from "@/components/ledger-table";
+import { OpponentToggle, type Opponent } from "@/components/opponent-toggle";
 import { PlayerSeasons } from "@/components/player-seasons";
 import {
   getLeagueTable,
@@ -42,7 +43,7 @@ export default async function PlayerPage({
   searchParams,
 }: {
   params: Promise<{ fideId: string }>;
-  searchParams: Promise<{ year?: string; format?: string }>;
+  searchParams: Promise<{ year?: string; format?: string; opponent?: string }>;
 }) {
   await connection();
   const { fideId } = await params;
@@ -74,6 +75,8 @@ export default async function PlayerPage({
       : (inFormat[0]?.year ??
         fallback?.year ??
         new Date().getUTCFullYear());
+
+  const opponent: Opponent = query.opponent === "league" ? "league" : "all";
 
   const [ledger, league] = await Promise.all([
     getPlayerLedger(player.playerId, year, format),
@@ -147,7 +150,13 @@ export default async function PlayerPage({
             Every scoring game, and the expectation it was measured against.
           </p>
 
+          <div className="mt-4">
+            <OpponentToggle opponent={opponent} />
+          </div>
+
           <LedgerTable
+            key={opponent}
+            opponent={opponent}
             rows={ledger}
             year={year}
             format={format}

@@ -33,7 +33,7 @@ export default async function SeasonPage({
   searchParams,
 }: {
   params: Promise<{ format: string; year: string }>;
-  searchParams: Promise<{ field?: string }>;
+  searchParams: Promise<{ opponent?: string }>;
 }) {
   await connection();
   const { format, year: rawYear } = await params;
@@ -41,12 +41,12 @@ export default async function SeasonPage({
   const year = Number.parseInt(rawYear, 10);
   if (!Number.isFinite(year)) notFound();
 
-  const { field } = await searchParams;
+  const { opponent } = await searchParams;
   return (
     <SeasonView
       format={format}
       year={year}
-      field={field === "elite" ? "elite" : "all"}
+      opponent={opponent === "league" ? "league" : "all"}
     />
   );
 }

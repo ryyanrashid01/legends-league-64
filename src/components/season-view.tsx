@@ -3,7 +3,7 @@ import { SiteFooter } from "@/components/site-footer";
 import { LeagueTable } from "@/components/league-table";
 import { PerformanceTable } from "@/components/performance-table";
 import { TableTabs } from "@/components/table-tabs";
-import { FieldToggle } from "@/components/field-toggle";
+import { OpponentToggle, type Opponent } from "@/components/opponent-toggle";
 import {
   getEliteTable,
   getLeagueTable,
@@ -21,12 +21,12 @@ import {
 export async function SeasonView({
   format,
   year,
-  field = "all",
+  opponent = "all",
 }: {
   format: Format;
   year: number;
-  /** Which opponents the league counts. See FieldToggle. */
-  field?: "all" | "elite";
+  /** Which opponents the league counts. See OpponentToggle. */
+  opponent?: Opponent;
 }) {
   const [allOpponents, elite, performance, seasons, params] = await Promise.all([
     getLeagueTable(year, format),
@@ -35,9 +35,9 @@ export async function SeasonView({
     getSeasons(),
     getSeasonParams(year, format),
   ]);
-  const league = field === "elite" ? elite : allOpponents;
+  const league = opponent === "league" ? elite : allOpponents;
   const minGames = params?.performanceMinGames ?? 15;
-  const titleMinGames = field === "elite" ? 8 : (params?.titleMinGames ?? 15);
+  const titleMinGames = opponent === "league" ? 8 : (params?.titleMinGames ?? 15);
   const inRace = league.filter(
     (r) => r.titleEligible && r.status === "active",
   ).length;
@@ -65,8 +65,8 @@ export async function SeasonView({
               table: (
                 <>
                   <div className="mb-4 flex flex-wrap items-center justify-between gap-3">
-                    <FieldToggle field={field} />
-                    {field === "elite" && (
+                    <OpponentToggle opponent={opponent} />
+                    {opponent === "league" && (
                       <p className="max-w-md text-[11px] leading-relaxed text-muted-foreground">
                         Counting only games between two members, from the games
                         we hold rather than the rating lists. Coverage is
@@ -80,7 +80,7 @@ export async function SeasonView({
                     titleMinGames={titleMinGames}
                     format={format}
                     year={year}
-                    showMomentum={field !== "elite"}
+                    showMomentum={opponent !== "league"}
                   />
                 </>
               ),

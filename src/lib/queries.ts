@@ -326,6 +326,8 @@ export interface LedgerEntry {
   event: string | null;
   /** No moves were played: a forfeit, scored at zero. */
   unplayed: boolean;
+  /** The opponent is also a league member this season. */
+  opponentIsMember: boolean;
 }
 
 /** Every scoring game of a season, so any figure can be traced to one game. */
@@ -347,12 +349,17 @@ export async function getPlayerLedger(
       l.points::float8,
       l.running_total::float8 as "runningTotal",
       g.event,
-      g.unplayed
+      g.unplayed,
+      (opponent_membership.player_id is not null) as "opponentIsMember"
     from league_ledger l
     join games g on g.id = l.game_id
     left join players opp on opp.id = case
       when g.white_player_id = l.player_id then g.black_player_id
       else g.white_player_id end
+    left join league_memberships opponent_membership
+      on opponent_membership.season_year = l.season_year
+     and opponent_membership.format = l.format
+     and opponent_membership.player_id = opp.id
     where l.player_id = ${playerId}
       and l.season_year = ${year}
       and l.format = ${format}::format

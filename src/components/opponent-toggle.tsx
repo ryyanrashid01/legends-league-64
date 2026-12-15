@@ -3,39 +3,43 @@
 import Link from "next/link";
 import { usePathname, useSearchParams } from "next/navigation";
 
+/** Which opponents a table counts. */
+export type Opponent = "all" | "league";
+
 /**
- * Which opponents the league counts.
+ * Which opponents a table counts.
  *
- *   all    every rated game, scored from the FIDE rating lists
- *   elite  only games between two members, scored from the ledger
+ *   all     every rated game, scored from the FIDE rating lists
+ *   league  only games between two members, scored from the ledger
  *
  * The second is a different question — who is beating the other 2700s rather
  * than who gained the most — and it has to come from games, because FIDE
  * publishes a change per period and not a breakdown by opponent.
  *
  * Lives in the URL for the same reason the tabs do: a view worth having is a
- * view worth linking to.
+ * view worth linking to. One parameter name across the league table and the
+ * player ledger, because it is one question asked in two places.
  */
-export function FieldToggle({ field }: { field: "all" | "elite" }) {
+export function OpponentToggle({ opponent }: { opponent: Opponent }) {
   const pathname = usePathname();
   const params = useSearchParams();
 
-  const hrefFor = (value: "all" | "elite") => {
+  const hrefFor = (value: Opponent) => {
     const next = new URLSearchParams(params.toString());
-    if (value === "all") next.delete("field");
-    else next.set("field", value);
+    if (value === "all") next.delete("opponent");
+    else next.set("opponent", value);
     const query = next.toString();
     return query ? `${pathname}?${query}` : pathname;
   };
 
-  const options: { value: "all" | "elite"; label: string; hint: string }[] = [
+  const options: { value: Opponent; label: string; hint: string }[] = [
     {
       value: "all",
       label: "All opponents",
       hint: "Every rated game of the season, from the FIDE rating lists. Complete.",
     },
     {
-      value: "elite",
+      value: "league",
       label: "2700+ only",
       hint: "Only games between two league members, from the games we hold. Who is beating the rest of the field.",
     },
@@ -44,7 +48,7 @@ export function FieldToggle({ field }: { field: "all" | "elite" }) {
   return (
     <div role="group" aria-label="Which opponents to count" className="flex">
       {options.map((option) => {
-        const selected = option.value === field;
+        const selected = option.value === opponent;
         return (
           <Link
             key={option.value}

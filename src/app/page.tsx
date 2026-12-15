@@ -25,17 +25,17 @@ export const instant = false;
 export default async function Home({
   searchParams,
 }: {
-  searchParams: Promise<{ field?: string }>;
+  searchParams: Promise<{ opponent?: string }>;
 }) {
   await connection();
-  const { field } = await searchParams;
+  const { opponent } = await searchParams;
   const latest = await latestSeason();
 
   return (
     <SeasonView
       format={latest?.format ?? "classical"}
       year={latest?.year ?? new Date().getUTCFullYear()}
-      field={field === "elite" ? "elite" : "all"}
+      opponent={opponent === "league" ? "league" : "all"}
     />
   );
 }
